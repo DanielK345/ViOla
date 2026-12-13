@@ -1,14 +1,44 @@
-# AloSM AI Booking Assistant
+<div align="center">
+
+<h1>🚖 AloSM — Trợ lý đặt xe bằng giọng nói</h1>
+
+<h3>Trợ lý AI đặt xe qua giọng nói và text, nhúng vào app đặt xe</h3>
+
+<p>Hội thoại tự nhiên · Địa chỉ và báo giá theo tuyến thật · Xác nhận an toàn · Chuyển tổng đài viên</p>
+
+<p>
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white&labelColor=3a3a3a">
+  <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white&labelColor=3a3a3a">
+  <img alt="Vite 8" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white&labelColor=3a3a3a">
+  <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind-4-06B6D4?logo=tailwindcss&logoColor=white&labelColor=3a3a3a">
+  <img alt="MapLibre 6" src="https://img.shields.io/badge/MapLibre-6-396CB2?logo=maplibre&logoColor=white&labelColor=3a3a3a">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white&labelColor=3a3a3a">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white&labelColor=3a3a3a">
+  <img alt="LiveKit Agents 1.6" src="https://img.shields.io/badge/LiveKit_Agents-1.6-2E6BE6?logo=livekit&logoColor=white&labelColor=3a3a3a">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-Alembic-4169E1?logo=postgresql&logoColor=white&labelColor=3a3a3a">
+  <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white&labelColor=3a3a3a">
+</p>
+
+<p>
+  <a href="#giới-thiệu">Giới thiệu</a> ·
+  <a href="#1-kiến-trúc">Kiến trúc</a> ·
+  <a href="#2-khởi-động-ứng-dụng">Khởi động</a> ·
+  <a href="#3-biến-môi-trường-chính">Biến môi trường</a> ·
+  <a href="#4-kiểm-tra-chất-lượng">Kiểm tra</a> ·
+  <a href="#5-cấu-trúc-thư-mục">Cấu trúc</a> ·
+  <a href="docs/README.md">Tài liệu</a>
+</p>
+
+</div>
+
+---
+
+## Giới thiệu
 
 Trợ lý đặt xe bằng **giọng nói hoặc text**, thiết kế như một tính năng bổ trợ nhúng vào app đặt xe.
 Khách nói (hoặc gõ) điểm đón, điểm đến, loại xe, giờ đón; trợ lý hỏi lại phần còn thiếu, báo giá theo
 tuyến đo được và chỉ đặt xe sau khi khách xác nhận. Khi trợ lý không xử lý được, cuộc gọi chuyển cho
 tổng đài viên (HITL).
-
-Trạng thái hiện tại: kiến trúc **AloSM + ViOla**. Hạ tầng cuộc gọi (LiveKit, backend, persistence) giữ
-của AloSM; lõi hội thoại, bản đồ và toàn bộ frontend `web-v2` lấy từ ViOla (đã được nhóm ViOla đồng ý).
-Chi tiết những gì đã làm và chưa làm nằm ở [docs/HAVEDONES.md](docs/HAVEDONES.md). Các việc cần key
-thật để kiểm chứng nằm ở [docs/TASKS_NEED_REAL_KEYS.md](docs/TASKS_NEED_REAL_KEYS.md).
 
 Đọc tiếp: [docs/README.md](docs/README.md) · [docs/LIVEKIT_TEAM_SETUP.md](docs/LIVEKIT_TEAM_SETUP.md) ·
 [docs/PROJECT_SOURCE_OF_TRUTH.md](docs/PROJECT_SOURCE_OF_TRUTH.md) ·
@@ -24,7 +54,7 @@ qua LiveKit; mọi thứ còn lại đi qua REST `/api/v1`.
 
 ```mermaid
 flowchart LR
-    subgraph FE["Trình duyệt: web-v2 (ViOla), cổng 5175"]
+    subgraph FE["Trình duyệt: frontend React, cổng 5175"]
         CUS["Màn khách: gọi, bản đồ, chọn xe, xác nhận"]
         OPS["Màn tổng đài viên: hàng chờ, nhận cuộc gọi, chat"]
         ADM["Màn admin"]
@@ -81,7 +111,7 @@ mà server kiểm tra lại; trình duyệt không tự quyết định gì về
 sequenceDiagram
     autonumber
     actor K as Khách
-    participant W as web-v2 (use-livekit-call)
+    participant W as Frontend (use-livekit-call)
     participant B as Backend
     participant L as LiveKit
     participant A as Worker: AloSMAgent
@@ -145,8 +175,9 @@ sequenceDiagram
     O->>H: POST /handoffs/{id}/resolve (lý do + ghi chú)
 ```
 
-Giới hạn đã biết: worker và backend là hai process, mà hub SSE nằm trong process backend. Xem mục
-"Rủi ro đã biết" trong [docs/HAVEDONES.md](docs/HAVEDONES.md).
+Giới hạn đã biết: worker và backend là hai process, mà hub SSE nằm trong process backend, nên handoff
+do worker tạo chưa được đẩy realtime tới console; console chỉ thấy mục mới khi SSE nối lại hoặc khi
+polling dự phòng chạy.
 
 ### 1.4 Lõi dùng chung và các adapter
 
@@ -241,7 +272,6 @@ phải giới hạn theo referrer trong dashboard Goong.
 | **C. Đầy đủ voice** | LiveKit, Blaze, Groq, (Goong), Postgres nên dùng | Toàn bộ luồng gọi, bản đồ, tổng đài | |
 
 Ở chế độ `http` (mặc định), màn gọi của khách luôn kết nối LiveKit. Muốn xem cuộc gọi, bạn cần profile C.
-Danh sách key và thứ tự lấy chúng nằm ở [docs/TASKS_NEED_REAL_KEYS.md](docs/TASKS_NEED_REAL_KEYS.md).
 
 ### 2.4 Profile A: smoke không key
 
@@ -286,7 +316,7 @@ uv run alembic upgrade head     # đầu chuỗi hiện tại: 0009_runtime_sett
 | Nhóm | Biến | Ghi chú |
 |---|---|---|
 | LiveKit | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Cùng một LiveKit project cho backend và worker |
-| STT + TTS | `LIVEKIT_STT_PROVIDER=blaze`, `LIVEKIT_TTS_PROVIDER=blaze`, `BLAZE_API_BASE_URL`, `BLAZE_API_TOKEN`, `BLAZE_TTS_MODEL`, `BLAZE_SPEAKER_ID` | Cấu hình giống nguyên mẫu ViOla; lấy giá trị từ `.env` của ViOla |
+| STT + TTS | `LIVEKIT_STT_PROVIDER=blaze`, `LIVEKIT_TTS_PROVIDER=blaze`, `BLAZE_API_BASE_URL`, `BLAZE_API_TOKEN`, `BLAZE_TTS_MODEL`, `BLAZE_SPEAKER_ID` | Thông tin kết nối do nhà cung cấp Blaze cấp |
 | LLM | `LIVEKIT_LLM_PROVIDER=groq`, `GROQ_API_KEY` | Mặc định model `llama-3.3-70b-versatile` qua endpoint tương thích OpenAI |
 | Lõi đặt xe | `BOOKING_CORE=core` | `legacy` quay về `BookingTask` cũ; `shadow` chỉ ghi chênh lệch |
 | Địa chỉ + tuyến | `GEOCODING_PROVIDER=goong,gogoduk,nominatim`, `ROUTING_PROVIDER=goong,osrm`, `GOONG_API_KEY`, `GOGODUK_API_KEY` | Mỗi danh sách là chuỗi fail-over, mục đầu ưu tiên. Mặc định (`nominatim`, `osrm`) trỏ tới `localhost:8088` và `localhost:5000`, tức là phải tự dựng bằng `Docker/docker-compose.maps.yml` sau khi import dữ liệu OSM (`scripts/maps/`). Không có provider nào chạy thì `/ready` báo `not_configured`, địa chỉ không có tọa độ và lõi sẽ không cho đặt xe |
@@ -431,11 +461,10 @@ npm run lint && npm run test && npm run build
 
 | Thư mục | Nội dung |
 |---|---|
-| `src/core/` | Lõi đặt xe thuần Python: engine (ViOla), snapshot v2, lệnh UI, ports, NLU |
+| `src/core/` | Lõi đặt xe thuần Python: engine, snapshot v2, lệnh UI, ports, NLU |
 | `src/voice_agent/` | LiveKit worker: agent, `booking_core`, `blaze`, `model_factory`, lifecycle, tools, speech settings |
 | `src/backend/` | FastAPI: routes, services, repositories, `maps`, `hitl`, adapter của engine |
-| `src/frontend/` | `web-v2` (ViOla): màn khách, tổng đài viên, admin; Vite + React 19 + MapLibre |
-| `OlaSM/` | ViOla ở dạng submodule, chỉ để tham khảo; runtime không phụ thuộc vào nó |
+| `src/frontend/` | Frontend: màn khách, tổng đài viên, admin; Vite + React 19 + MapLibre |
 | `migrations/` | Alembic, chuỗi tuyến tính `0001` đến `0009` |
 | `contracts/` | JSON Schema sinh từ model snapshot và lệnh UI |
 | `data/gazetteer/` | Địa điểm Hà Nội, alias ASR và landmark |
