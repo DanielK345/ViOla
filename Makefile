@@ -1,4 +1,4 @@
-.PHONY: run livekit-backend livekit-worker livekit-frontend seed-demo-operator test test-coverage frontend-check ci-check lint compile migration-check format typecheck check clean
+.PHONY: run livekit-backend livekit-worker livekit-frontend seed-demo-operator test test-coverage frontend-check ci-check lint compile migration-check module-length format typecheck check clean
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -37,6 +37,11 @@ compile:
 
 migration-check:
 	APP_ENV=test DATABASE_URL=sqlite:///./data/ci.db uv run python -m alembic heads
+
+# Budget: 500 lines per Python module, 400 per React component; exceptions live in
+# scripts/module_length_allowlist.txt. CI runs this non-blocking until Phase 2.
+module-length:
+	uv run --python 3.12 python scripts/check_module_length.py --strict
 
 format:
 	ruff format src/ tests/

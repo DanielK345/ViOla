@@ -30,6 +30,9 @@ jobs:
         run: ruff check src tests scripts eval_cases
       - name: Compile
         run: python -m compileall -q src tests scripts eval_cases
+      - name: Module length budget (warning only until Phase 2)
+        run: python scripts/check_module_length.py --strict
+        continue-on-error: true
       - name: Migration graph
         run: python -m alembic heads
         env:
