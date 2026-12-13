@@ -9,7 +9,6 @@ src/frontend/src/features/livekit/LiveKitVoiceSession.tsx | session, transcript,
 src/voice_agent/agent.py | prompt, hooks and ~10 tools in one class; tools move to voice_agent/tools in Phase 1
 src/voice_agent/session_data.py | domain models mixed with LiveKit userdata; domain moves to core/domain in Phase 1-2
 src/voice_agent/server.py | bootstrap, prewarm, restore, takeover, failure sync, greeting; split in Phase 1
-src/voice_agent/observability.py | formatting, SessionEventLog and observer in one module; split in Phase 1
 src/backend/services/session_service.py | lazy-imports src.agents; slimmed in Phase 2.4
 src/voice_agent/transcript_rewrite.py | leaves the hot path in Phase 2.3; removed or folded into the extractor in Phase 2.4
 src/frontend/src/pages/Payment/PaymentPage.tsx | demo host page; moves to host-demo and is split opportunistically
