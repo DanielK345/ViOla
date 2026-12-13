@@ -5,6 +5,7 @@ from src.backend.api.routes.auth import router as auth_router
 from src.backend.api.routes.bookings import router as bookings_router
 from src.backend.api.routes.handoffs import router as handoffs_router
 from src.backend.api.routes.health import router as health_router
+from src.backend.api.routes.hitl import router as hitl_router
 from src.backend.api.routes.livekit import router as livekit_router
 from src.backend.api.routes.maps import route_router as maps_route_router
 from src.backend.api.routes.maps import router as maps_router
@@ -21,6 +22,7 @@ router.include_router(auth_router)
 router.include_router(sessions_router)
 router.include_router(bookings_router)
 router.include_router(handoffs_router)
+router.include_router(hitl_router)
 router.include_router(livekit_router)
 router.include_router(policies_router)
 router.include_router(quotes_router)

@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Header, HTTPException, Query, status
+from fastapi import APIRouter, Body, Header, HTTPException, Query, status
 
 from src.backend.api.routes.auth import service as auth_service
 from src.backend.controllers.handoff_controller import HandoffController
-from src.backend.schemas.handoff import HandoffAcceptanceDTO, HandoffDTO, HandoffResponseDTO
+from src.backend.hitl.errors import HandoffError
+from src.backend.schemas.handoff import HandoffAcceptanceDTO, HandoffDTO, HandoffResolveDTO, HandoffResponseDTO
 from src.backend.services.session_service import SessionService
 
 router = APIRouter(prefix="/handoffs", tags=["handoffs"])
@@ -15,6 +16,11 @@ async def _authenticated_user(authorization: str | None) -> dict[str, object]:
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Yêu cầu xác thực")
     return user
+
+
+def _http_error(error: HandoffError) -> HTTPException:
+    # `msg` is what the frontend's error parser shows; `error` is the stable code for callers that branch on it.
+    return HTTPException(status_code=error.status, detail={"msg": error.message, "error": error.code})
 
 
 async def _require_operator(authorization: str | None) -> dict[str, object]:
@@ -77,6 +83,8 @@ async def accept_handoff(
     operator = await _require_operator(authorization)
     try:
         return await controller.accept_handoff(handoff_id, operator.get("user_id"))
+    except HandoffError as exc:
+        raise _http_error(exc) from exc
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -84,11 +92,12 @@ async def accept_handoff(
 @router.post("/{handoff_id}/resolve", response_model=HandoffResponseDTO)
 async def resolve_handoff(
     handoff_id: str,
+    resolution: HandoffResolveDTO | None = Body(default=None),
     authorization: str | None = Header(default=None),
 ) -> HandoffResponseDTO:
     operator = await _require_operator(authorization)
     try:
-        return await controller.resolve_handoff(handoff_id, str(operator["user_id"]))
+        return await controller.resolve_handoff(handoff_id, str(operator["user_id"]), resolution)
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
@@ -103,3 +112,32 @@ async def connect_handoff(
         return await controller.connect_handoff(handoff_id, str(operator["user_id"]))
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post("/{handoff_id}/release", response_model=HandoffResponseDTO)
+async def release_handoff(
+    handoff_id: str,
+    authorization: str | None = Header(default=None),
+) -> HandoffResponseDTO:
+    """Give an accepted call back to the queue, before joining the room."""
+    operator = await _require_operator(authorization)
+    try:
+        return await controller.release_handoff(handoff_id, str(operator["user_id"]))
+    except HandoffError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{handoff_id}/customer-left", response_model=list[HandoffResponseDTO])
+async def customer_left(
+    handoff_id: str,
+    authorization: str | None = Header(default=None),
+) -> list[HandoffResponseDTO]:
+    """The operator's console saw the customer leave the room. Frees the seat; the operator then closes the call."""
+    operator = await _require_operator(authorization)
+    record = await controller.get_handoff(handoff_id)
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy yêu cầu chuyển")
+    if operator.get("role") != "ADMIN" and record.operator_id != operator.get("user_id"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cuộc gọi đang do tổng đài viên khác xử lý")
+    records = await controller.service.mark_customer_left_durable(handoff_id=handoff_id)
+    return [HandoffResponseDTO(**item) for item in records]

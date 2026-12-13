@@ -37,16 +37,6 @@ class HandoffRepositoryMixin(_RepositoryBase):
             )
             return [self._handoff_dict(row) for row in rows]
 
-    async def accept_handoff(self, handoff_id: str, operator_id: str | None) -> dict[str, object] | None:
-        async with self.factory() as db, db.begin():
-            row = (
-                await db.execute(select(Handoff).where(Handoff.id == handoff_id).with_for_update())
-            ).scalar_one_or_none()
-            if row is None or row.status != "pending":
-                return None
-            row.status, row.operator_id, row.accepted_at = "accepted", operator_id, datetime.now(UTC)
-            return self._handoff_dict(row)
-
     async def get_handoff(self, handoff_id: str) -> dict[str, object] | None:
         async with self.factory() as db:
             row = await db.get(Handoff, handoff_id)
@@ -62,7 +52,14 @@ class HandoffRepositoryMixin(_RepositoryBase):
             row.status, row.connected_at = "connected", datetime.now(UTC)
             return self._handoff_dict(row)
 
-    async def resolve_handoff(self, handoff_id: str, operator_id: str) -> dict[str, object] | None:
+    async def resolve_handoff(
+        self,
+        handoff_id: str,
+        operator_id: str,
+        *,
+        reason: str | None = None,
+        note: str | None = None,
+    ) -> dict[str, object] | None:
         async with self.factory() as db, db.begin():
             row = (
                 await db.execute(select(Handoff).where(Handoff.id == handoff_id).with_for_update())
@@ -70,6 +67,8 @@ class HandoffRepositoryMixin(_RepositoryBase):
             if row is None or row.operator_id != operator_id or row.status not in {"accepted", "connected"}:
                 return None
             row.status, row.resolved_at = "resolved", datetime.now(UTC)
+            row.resolution_reason = reason
+            row.resolution_note = (note or "").strip() or None
             return self._handoff_dict(row)
 
     @staticmethod
@@ -93,4 +92,7 @@ class HandoffRepositoryMixin(_RepositoryBase):
             "operator_id": row.operator_id,
             "room_name": row.room_name,
             "context_snapshot": row.context_snapshot,
+            "customer_left_at": row.customer_left_at,
+            "resolution_reason": row.resolution_reason,
+            "resolution_note": row.resolution_note,
         }

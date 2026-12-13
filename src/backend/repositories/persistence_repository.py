@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.backend.db.base import get_session_factory
 from src.backend.repositories.persistence.auth import AuthRepositoryMixin
 from src.backend.repositories.persistence.bookings import BookingRepositoryMixin
+from src.backend.repositories.persistence.handoff_seats import HandoffSeatMixin
 from src.backend.repositories.persistence.handoffs import HandoffRepositoryMixin
 from src.backend.repositories.persistence.messages import MessageRepositoryMixin
 from src.backend.repositories.persistence.quotes import QuoteRepositoryMixin
@@ -27,6 +28,7 @@ class PersistenceRepository(
     MessageRepositoryMixin,
     SettingsRepositoryMixin,
     HandoffRepositoryMixin,
+    HandoffSeatMixin,
     TripRepositoryMixin,
     QuoteRepositoryMixin,
     BookingRepositoryMixin,

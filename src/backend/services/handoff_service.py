@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from src.backend.config import get_settings
+from src.backend.hitl.errors import HandoffNotFoundError
+from src.backend.hitl.hub import HitlHub, get_hub
 from src.backend.repositories.handoff_repository import HandoffRepository, get_handoff_repository
 from src.backend.repositories.persistence_repository import PersistenceRepository
 from src.backend.schemas.handoff import HandoffStatus
@@ -9,13 +11,30 @@ from src.backend.services.handoff_privacy import sanitize_handoff_payload, sanit
 
 
 class HandoffService:
-    def __init__(self, repository: HandoffRepository | None = None) -> None:
+    def __init__(
+        self,
+        repository: HandoffRepository | None = None,
+        *,
+        persistence: PersistenceRepository | None = None,
+        hub: HitlHub | None = None,
+    ) -> None:
         self._repository = repository or get_handoff_repository()
-        self._persistence = PersistenceRepository()
+        self._injected_persistence = persistence is not None
+        self._persistence = persistence or PersistenceRepository()
+        self._hub = hub or get_hub()
+
+    def _use_memory(self) -> bool:
+        """The in-memory store serves the test environment, unless a real repository was injected."""
+        return get_settings().app_env == "test" and not self._injected_persistence
+
+    def _publish(self, record: dict[str, object]) -> dict[str, object]:
+        safe = sanitize_handoff_record(record)
+        self._hub.publish_queue(safe)
+        return safe
 
     async def create_handoff_durable(self, payload: dict[str, object]) -> dict[str, object]:
         payload = sanitize_handoff_payload(payload)
-        if get_settings().app_env == "test":
+        if self._use_memory():
             return self.create_handoff(payload)
         values = {
             "session_id": str(payload.get("session_id", "")),
@@ -31,36 +50,59 @@ class HandoffService:
             "room_name": payload.get("room_name"),
             "context_snapshot": payload.get("context_snapshot"),
         }
-        return sanitize_handoff_record(await self._persistence.create_handoff(values))
+        return self._publish(await self._persistence.create_handoff(values))
 
     async def list_handoffs_durable(self, status: str) -> list[dict[str, object]]:
-        if get_settings().app_env == "test":
+        if self._use_memory():
             return self.list_handoffs(status)
         records = await self._persistence.list_handoffs(HandoffStatus(status).value)
         return [sanitize_handoff_record(record) for record in records]
 
     async def get_handoff_durable(self, handoff_id: str) -> dict[str, object] | None:
-        if get_settings().app_env == "test":
+        if self._use_memory():
             record = self._repository.get(handoff_id)
         else:
             record = await self._persistence.get_handoff(handoff_id)
         return sanitize_handoff_record(record) if record is not None else None
 
     async def accept_handoff_durable(self, handoff_id: str, operator_id: str | None = None) -> dict[str, object]:
-        if get_settings().app_env == "test":
+        if self._use_memory():
             return self.accept_handoff(handoff_id, operator_id)
-        updated = await self._persistence.accept_handoff(handoff_id, operator_id)
-        if updated is None:
-            raise KeyError("Không tìm thấy yêu cầu chuyển tổng đài viên")
+        record = await self._persistence.accept_handoff(handoff_id, operator_id)
+        self._publish(record)
         return {
             "handoff_id": handoff_id,
             "status": HandoffStatus.ACCEPTED.value,
-            "accepted_at": updated["accepted_at"],
+            "accepted_at": record["accepted_at"],
             "operator_id": operator_id,
         }
 
+    async def release_handoff_durable(self, handoff_id: str, operator_id: str) -> dict[str, object]:
+        """Return an accepted call to the queue. Durable only: the in-memory store has no seats."""
+        return self._publish(await self._persistence.release_handoff(handoff_id, operator_id))
+
+    async def mark_customer_left_durable(
+        self, *, session_id: str | None = None, handoff_id: str | None = None
+    ) -> list[dict[str, object]]:
+        records = await self._persistence.mark_customer_left(session_id=session_id, handoff_id=handoff_id)
+        return [self._publish(record) for record in records]
+
+    async def repair_seats_durable(self) -> list[dict[str, object]]:
+        """Run at boot: puts back any call a seat holds beyond its first."""
+        return [self._publish(record) for record in await self._persistence.repair_seats()]
+
+    async def list_queue_durable(self, *, closed_limit: int = 20) -> list[dict[str, object]]:
+        records = await self._persistence.list_queue(closed_limit=closed_limit)
+        return [sanitize_handoff_record(record) for record in records]
+
+    async def require_handoff(self, handoff_id: str) -> dict[str, object]:
+        record = await self.get_handoff_durable(handoff_id)
+        if record is None:
+            raise HandoffNotFoundError()
+        return record
+
     async def connect_handoff_durable(self, handoff_id: str, operator_id: str) -> dict[str, object]:
-        if get_settings().app_env == "test":
+        if self._use_memory():
             record = self._repository.get(handoff_id)
             if record is None or record.get("status") != "accepted" or record.get("operator_id") != operator_id:
                 raise KeyError("Handoff không ở trạng thái accepted")
@@ -71,10 +113,17 @@ class HandoffService:
         record = await self._persistence.connect_handoff(handoff_id, operator_id)
         if record is None:
             raise KeyError("Handoff không ở trạng thái accepted")
-        return sanitize_handoff_record(record)
+        return self._publish(record)
 
-    async def resolve_handoff_durable(self, handoff_id: str, operator_id: str) -> dict[str, object]:
-        if get_settings().app_env == "test":
+    async def resolve_handoff_durable(
+        self,
+        handoff_id: str,
+        operator_id: str,
+        *,
+        reason: str | None = None,
+        note: str | None = None,
+    ) -> dict[str, object]:
+        if self._use_memory():
             record = self._repository.get(handoff_id)
             if record is None or record.get("operator_id") != operator_id:
                 raise KeyError("Không có quyền kết thúc handoff")
@@ -82,10 +131,10 @@ class HandoffService:
                 handoff_id, {"status": HandoffStatus.RESOLVED.value, "resolved_at": datetime.now(UTC)}
             )
             return sanitize_handoff_record(updated or record)
-        record = await self._persistence.resolve_handoff(handoff_id, operator_id)
+        record = await self._persistence.resolve_handoff(handoff_id, operator_id, reason=reason, note=note)
         if record is None:
             raise KeyError("Không có quyền kết thúc handoff")
-        return sanitize_handoff_record(record)
+        return self._publish(record)
 
     def create_handoff(self, payload: dict[str, object]) -> dict[str, object]:
         payload = sanitize_handoff_payload(payload)

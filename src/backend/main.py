@@ -60,6 +60,17 @@ async def lifespan(app: FastAPI):
                 print("Database warmup OK.")
             except Exception as exc:
                 print(f"Database warmup notice: {exc}")
+    if settings.app_env != "test":
+        # Cheap and idempotent: returns to the queue any call a seat holds beyond its first, which only
+        # happens if the one-seat rule was ever broken.
+        try:
+            from src.backend.services.handoff_service import HandoffService
+
+            repaired = await HandoffService().repair_seats_durable()
+            if repaired:
+                print(f"Returned {len(repaired)} over-assigned handoff(s) to the queue.")
+        except Exception as exc:
+            print(f"Handoff seat repair notice: {exc}")
     try:
         yield
     finally:

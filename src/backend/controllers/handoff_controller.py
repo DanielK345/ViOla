@@ -1,4 +1,4 @@
-from src.backend.schemas.handoff import HandoffAcceptanceDTO, HandoffDTO, HandoffResponseDTO
+from src.backend.schemas.handoff import HandoffAcceptanceDTO, HandoffDTO, HandoffResolveDTO, HandoffResponseDTO
 from src.backend.services.handoff_service import HandoffService
 
 
@@ -19,8 +19,18 @@ class HandoffController:
         record = await self.service.get_handoff_durable(handoff_id)
         return HandoffResponseDTO(**record) if record is not None else None
 
-    async def resolve_handoff(self, handoff_id: str, operator_id: str) -> HandoffResponseDTO:
-        return HandoffResponseDTO(**await self.service.resolve_handoff_durable(handoff_id, operator_id))
+    async def resolve_handoff(
+        self, handoff_id: str, operator_id: str, resolution: HandoffResolveDTO | None = None
+    ) -> HandoffResponseDTO:
+        resolution = resolution or HandoffResolveDTO()
+        return HandoffResponseDTO(
+            **await self.service.resolve_handoff_durable(
+                handoff_id, operator_id, reason=resolution.reason, note=resolution.note
+            )
+        )
+
+    async def release_handoff(self, handoff_id: str, operator_id: str) -> HandoffResponseDTO:
+        return HandoffResponseDTO(**await self.service.release_handoff_durable(handoff_id, operator_id))
 
     async def connect_handoff(self, handoff_id: str, operator_id: str) -> HandoffResponseDTO:
         return HandoffResponseDTO(**await self.service.connect_handoff_durable(handoff_id, operator_id))

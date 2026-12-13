@@ -180,7 +180,10 @@ class Trip(Base):
 
 class Handoff(Base):
     __tablename__ = "handoffs"
-    __table_args__ = (Index("ix_handoffs_status_priority", "status", "priority"),)
+    __table_args__ = (
+        Index("ix_handoffs_status_priority", "status", "priority"),
+        Index("ix_handoffs_operator_status", "operator_id", "status"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     session_id: Mapped[str] = mapped_column(String(32), ForeignKey("ride_sessions.id"), index=True)
@@ -200,6 +203,10 @@ class Handoff(Base):
     operator_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     room_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     context_snapshot: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
+    # Set when the customer hangs up. An open handoff with this set no longer holds its operator's seat.
+    customer_left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolution_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Call(Base):

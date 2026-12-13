@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from src.backend.services.handoff_context import safe_snapshot, safe_transcript
+from src.core.engine.domain.pii import redact_text
+
 _SAFE_PLACE_PROVIDERS = frozenset(
     {
         "local_gazetteer",
@@ -48,6 +51,7 @@ _SAFE_QUEUES = frozenset(
 )
 _SAFE_PENDING_ACTIONS = frozenset({"CONTINUE_BOOKING"})
 _SAFE_STATUSES = frozenset({"pending", "accepted", "connected", "resolved", "failed"})
+_SAFE_RESOLUTION_REASONS = frozenset({"BOOKED", "ANSWERED", "ESCALATED", "CUSTOMER_LEFT", "OTHER"})
 _SAFE_VEHICLES = frozenset({"MOTORBIKE", "CAR_4", "CAR_7", "LUXURY"})
 _SAFE_CONFIRMATION_STATUSES = frozenset({"not_requested", "awaiting", "confirmed"})
 _SAFE_FAILURE_CODES = frozenset(
@@ -84,6 +88,8 @@ _SAFE_RECORD_KEYS = _SAFE_PAYLOAD_KEYS | {
     "connected_at",
     "resolved_at",
     "operator_id",
+    "customer_left_at",
+    "resolution_reason",
 }
 
 
@@ -266,11 +272,18 @@ def _sanitize(source: Mapping[str, object], *, record: bool) -> dict[str, object
         booking_state = _safe_booking_state(raw_context.get("booking_state"))
         context_summary = _safe_context_summary(booking_state)
         safe_context = {
-            "schema_version": "1",
+            "schema_version": "2",
             "summary": context_summary,
             "booking_state": booking_state,
             "last_failure": _safe_failure(raw_context.get("last_failure")),
+            "snapshot": safe_snapshot(raw_context.get("snapshot"), _SAFE_PLACE_PROVIDERS),
+            "transcript": safe_transcript(raw_context.get("transcript")),
         }
+
+    if record:
+        safe["resolution_reason"] = _safe_choice(source.get("resolution_reason"), _SAFE_RESOLUTION_REASONS, None)
+        note = source.get("resolution_note")
+        safe["resolution_note"] = redact_text(note.strip())[:500] if isinstance(note, str) and note.strip() else None
 
     safe["reason"] = reason_label
     safe["reason_code"] = reason_code

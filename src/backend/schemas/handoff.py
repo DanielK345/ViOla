@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -43,6 +44,20 @@ class HandoffResponseDTO(BaseModel):
     operator_id: str | None = None
     room_name: str | None = None
     context_snapshot: dict[str, object] | None = None
+    customer_left_at: datetime | None = None
+    resolution_reason: str | None = None
+    resolution_note: str | None = None
+
+
+class HandoffResolveDTO(BaseModel):
+    """How the operator closed the call. Both fields are optional so a bare POST still resolves."""
+
+    reason: Literal["BOOKED", "ANSWERED", "ESCALATED", "CUSTOMER_LEFT", "OTHER"] | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+class BreakDTO(BaseModel):
+    on_break: bool
 
 
 class HandoffAcceptanceDTO(BaseModel):
