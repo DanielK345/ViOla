@@ -1,6 +1,6 @@
 """add durable persistence and fare quote integrity
 
-Revision ID: 9e9b6f420a9a
+Revision ID: 0003_durable_persistence
 Revises: 0002_handoff_operations
 Create Date: 2026-08-16
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "9e9b6f420a9a"
+revision: str = "0003_durable_persistence"
 down_revision: str | None = "0002_handoff_operations"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

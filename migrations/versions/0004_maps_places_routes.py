@@ -1,7 +1,7 @@
 """add maps places and route_snapshots tables
 
 Revision ID: 0004_maps_places_routes
-Revises: 9e9b6f420a9a
+Revises: 0003_durable_persistence
 Create Date: 2026-08-16
 """
 
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0004_maps_places_routes"
-down_revision: str | None = "9e9b6f420a9a"
+down_revision: str | None = "0003_durable_persistence"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 J = sa.JSON().with_variant(postgresql.JSONB(), "postgresql")

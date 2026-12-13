@@ -21,7 +21,7 @@ from src.backend.repositories.persistence_repository import PersistenceRepositor
 from src.backend.services.booking_service import BookingService
 from src.backend.services.quote_service import QuoteService
 
-EXPECTED_REVISION = "0006_livekit_handoff_context"
+EXPECTED_REVISION = "0009_runtime_settings"
 RLS_TABLES = (
     "users",
     "auth_tokens",

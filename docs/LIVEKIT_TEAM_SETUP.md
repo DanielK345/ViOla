@@ -213,8 +213,9 @@ uv run alembic current
 uv run alembic heads
 ```
 
-Cả hai phải chỉ tới `0005_livekit_voice_state`. Chỉ người đang phụ trách migration
-mới chạy lệnh sau trên database dùng chung:
+Cả hai phải chỉ tới `0009_runtime_settings`. Database đã chạy bản cũ (id như `acc88dbc1e83`,
+`0006_livekit_handoff_context`) được tự đổi sang id mới khi chạy `alembic`; xem `migrations/README.md`.
+Chỉ người đang phụ trách migration mới chạy lệnh sau trên database dùng chung:
 
 ```bash
 uv run alembic upgrade head

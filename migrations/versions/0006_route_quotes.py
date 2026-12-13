@@ -1,7 +1,7 @@
 """link fare quotes to route snapshots
 
-Revision ID: fc877ccd583a
-Revises: 0004_maps_places_routes
+Revision ID: 0006_route_quotes
+Revises: 0005_livekit_voice_state
 Create Date: 2026-08-16
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "fc877ccd583a"
-down_revision: str | None = "0004_maps_places_routes"
+revision: str = "0006_route_quotes"
+down_revision: str | None = "0005_livekit_voice_state"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -20,6 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.backend.config import get_settings  # noqa: E402
 from src.backend.db.base import to_sync_url  # noqa: E402
+from src.backend.db.legacy_revisions import rewrite_legacy_revisions  # noqa: E402
 from src.backend.db.models import Base  # noqa: E402  (import để đăng ký hết model vào Base.metadata)
 
 config = context.config
@@ -51,6 +52,8 @@ def run_migrations_online() -> None:
     connectable = engine_from_config(configuration, prefix="sqlalchemy.", poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
+        # Databases stamped before the chain was renamed keep working (see legacy_revisions.py).
+        rewrite_legacy_revisions(connection)
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()

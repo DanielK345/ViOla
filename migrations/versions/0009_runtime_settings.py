@@ -6,8 +6,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0008_runtime_settings"
-down_revision: str | None = "0007_handoff_seat_rules"
+revision: str = "0009_runtime_settings"
+down_revision: str | None = "0008_viola_alignment"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

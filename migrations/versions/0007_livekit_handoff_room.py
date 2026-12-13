@@ -6,11 +6,9 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-# Keep the revision ID within Alembic's default alembic_version.version_num
-# length (VARCHAR(32)). The original ID was 33 characters and could not be
-# persisted after the DDL completed.
-revision: str = "0006_livekit_handoff_context"
-down_revision: str | None = "acc88dbc1e83"
+# Keep revision IDs within alembic_version.version_num (VARCHAR(32)).
+revision: str = "0007_livekit_handoff_room"
+down_revision: str | None = "0006_route_quotes"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

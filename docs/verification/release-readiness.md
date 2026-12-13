@@ -22,7 +22,7 @@ Date: **2026-08-27** · Branch: `feature/agentic-ai`.
 - Ruff trên `src tests scripts eval_cases`: pass.
 - Full non-live pytest: `459 passed, 3 skipped` on the current branch head.
 - Real SQLite persistence/quote integration: pass, không mock repository/transaction.
-- Alembic code head: `0004_maps_places_routes` (persistence/quote ở `9e9b6f420a9a`, Maps/Route nối tiếp).
+- Alembic code head: `0009_runtime_settings` (chuỗi tuyến tính 0001–0009, xem `migrations/README.md`).
 - Supabase current: `0002_handoff_operations`; migration mới chưa áp dụng vì mutation live cần phê duyệt.
 - PostgreSQL acceptance script: đã triển khai nhưng chưa được phép chạy trước migration.
 
