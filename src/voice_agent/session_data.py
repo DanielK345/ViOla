@@ -52,6 +52,8 @@ class AloSMSessionData(BaseModel):
     handoff: HandoffState | None = None
     lifecycle_status: SessionLifecycle = "active"
     post_booking_support: PostBookingSupportState | None = None
+    #: Engine state when ``BOOKING_CORE`` is shadow/core; None under ``legacy``.
+    core_state: dict[str, object] | None = None
 
     _transcript_rewrite_lock: asyncio.Lock = PrivateAttr(default_factory=asyncio.Lock)
     _transcript_rewrite_tasks: dict[str, asyncio.Task[object]] = PrivateAttr(default_factory=dict)
@@ -93,6 +95,7 @@ class AloSMSessionData(BaseModel):
             "post_booking_support": (
                 self.post_booking_support.model_dump(mode="json") if self.post_booking_support else None
             ),
+            **({"core_state": self.core_state} if self.core_state is not None else {}),
         }
 
     def restore(self, state: dict[str, object], revision: int) -> None:
@@ -110,6 +113,8 @@ class AloSMSessionData(BaseModel):
             PostBookingSupportState.model_validate(state["post_booking_support"])
             if state.get("post_booking_support") else None
         )
+        core_state = state.get("core_state")
+        self.core_state = dict(core_state) if isinstance(core_state, dict) else None
         self.persistence_revision = revision
         self.recovered = True
 

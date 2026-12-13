@@ -20,6 +20,7 @@ from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions, TextInp
 from src.backend.services.knowledge_service import KnowledgeService
 from src.backend.services.pricing_service import PricingService
 from src.voice_agent.agent import AloSMAgent
+from src.voice_agent.booking_core.factory import make_core_factory
 from src.voice_agent.config import get_livekit_voice_settings
 from src.voice_agent.lifecycle.audio_track_logging import register_room_audio_track_logging
 from src.voice_agent.lifecycle.greeting import request_initial_greeting
@@ -307,15 +308,17 @@ async def alosm_voice_session(ctx: JobContext) -> None:
     )
     session_start_started = time.monotonic()
     event_log.emit("worker_milestone", milestone="session_start_called")
+    agent = AloSMAgent(
+        state_store=state_store,
+        session_data=userdata,
+        knowledge_service=knowledge_service,
+        pricing_service=pricing_service,
+        transcript_rewriter=transcript_rewriter,
+        core_factory=make_core_factory(mode=settings.booking_core, state_store=state_store),
+    )
     await session.start(
         room=ctx.room,
-        agent=AloSMAgent(
-            state_store=state_store,
-            session_data=userdata,
-            knowledge_service=knowledge_service,
-            pricing_service=pricing_service,
-            transcript_rewriter=transcript_rewriter,
-        ),
+        agent=agent,
         record=settings.livekit_record_audio,
         room_options=RoomOptions(
             text_input=TextInputOptions(text_input_cb=_handle_text_input),
@@ -338,7 +341,8 @@ async def alosm_voice_session(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(drain_operator_takeover)
     await publish_booking_state(session)
     event_log.emit("worker_milestone", milestone="initial_state_published")
-    request_initial_greeting(session, recovered=recovered)
+    if not await agent.start_core(recovered=recovered):
+        request_initial_greeting(session, recovered=recovered)
     event_log.emit("worker_milestone", milestone="greeting_requested")
 
 

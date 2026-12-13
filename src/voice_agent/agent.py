@@ -10,6 +10,8 @@ from src.voice_agent.agent_tools.cancel import CancelToolsMixin
 from src.voice_agent.agent_tools.handoff import HandoffToolsMixin
 from src.voice_agent.agent_tools.post_booking import PostBookingToolsMixin
 from src.voice_agent.agent_tools.status import StatusToolsMixin
+from src.voice_agent.booking_core.agent_mixin import CoreTurnMixin
+from src.voice_agent.booking_core.factory import CoreFactory
 from src.voice_agent.persistence import EphemeralVoiceStateStore, VoiceStateConflictError, VoiceStateStore
 from src.voice_agent.safety import SafetyClassifier
 from src.voice_agent.session_data import (
@@ -28,7 +30,7 @@ from src.voice_agent.transcript_rewrite import TranscriptRewriter, rewrite_livek
 logger = logging.getLogger(__name__)
 
 
-class AloSMAgent(HandoffToolsMixin, CancelToolsMixin, PostBookingToolsMixin, StatusToolsMixin, Agent):
+class AloSMAgent(CoreTurnMixin, HandoffToolsMixin, CancelToolsMixin, PostBookingToolsMixin, StatusToolsMixin, Agent):
     """Single call-level persona; scoped business flows run as AgentTasks."""
 
     def __init__(
@@ -43,7 +45,9 @@ class AloSMAgent(HandoffToolsMixin, CancelToolsMixin, PostBookingToolsMixin, Sta
         handoffs: HandoffToolsService | None = None,
         safety_classifier: SafetyClassifier | None = None,
         transcript_rewriter: TranscriptRewriter | None = None,
+        core_factory: CoreFactory | None = None,
     ) -> None:
+        self._core_factory = core_factory
         self._state_store = state_store or EphemeralVoiceStateStore()
         self._session_data = session_data
         self._safety_classifier = safety_classifier or SafetyClassifier()
@@ -142,7 +146,7 @@ class AloSMAgent(HandoffToolsMixin, CancelToolsMixin, PostBookingToolsMixin, Sta
         return outcome.message
 
     async def on_user_turn_completed(self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage) -> None:
-        if self._session_data is not None:
+        if self._session_data is not None and not self._core_drives():
             await rewrite_livekit_user_turn(
                 rewriter=self._transcript_rewriter,
                 userdata=self._session_data,
@@ -159,7 +163,7 @@ class AloSMAgent(HandoffToolsMixin, CancelToolsMixin, PostBookingToolsMixin, Sta
         # conversation. Seed every explicit slot now so one user turn produces
         # one coherent red/yellow/green state projection in the UI.
         userdata = self._session_data
-        if userdata is not None and seed_complete_booking_turn(
+        if userdata is not None and not self._core_drives() and seed_complete_booking_turn(
             userdata.booking_draft,
             self._places,
             new_message.text_content or "",
@@ -193,3 +197,7 @@ class AloSMAgent(HandoffToolsMixin, CancelToolsMixin, PostBookingToolsMixin, Sta
             if self._handoff_is_active(result):
                 self._enter_handoff_wait(acknowledgement_handle=safety_acknowledgement)
             raise StopResponse()
+        confidence = getattr(new_message, "transcript_confidence", None)
+        if await self.run_core_turn(user_text, confidence):
+            raise StopResponse()
+        self.observe_shadow_turn(user_text, confidence)
