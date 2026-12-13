@@ -773,7 +773,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           {/* Ban truoc ve provider va nguong khong ton tai trong code:    */}
           {/* alosm_whisper / fpt_ai / zalo_ai / elevenlabs /              */}
           {/* alosm_telecom_v2 / gemini_flash, va nguong noiseThresholdDb. */}
-          {/* Nam man nay lay so tu P-173/src va .env.example, co dan nguon.*/}
+          {/* Nam man nay lay so tu src va .env.example, co dan nguon.*/}
           {/* ======================================================== */}
           {activeTab === 'tech_sys_overview' && <TechSystemOverview latency={latency} />}
           {activeTab === 'tech_transfer' && <TechTransfer funnel={funnel} />}

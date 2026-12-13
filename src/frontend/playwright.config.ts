@@ -6,7 +6,7 @@ import path from 'node:path'
  * Realtime-chat E2E (docs/PLAN.md Phase 2, P2.11(b)).
  *
  * Two real servers, not mocks: the gateway with every provider on `fake`
- * (STT/TTS/LLM/geocoder — see `src/viola_api/config.py` defaults, no
+ * (STT/TTS/LLM/geocoder — see `src/backend/config.py` defaults, no
  * credentials needed) and no `DATABASE_URL` (in-memory stores, same
  * trade-off `CallStateStore`'s own docstring names), plus the actual Vite
  * dev server in `http` mode. A mocked-socket test proves the client's own
@@ -111,7 +111,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `"${venvPython}" -m uvicorn viola_api.main:app --port 8000`,
+      command: `"${venvPython}" -m uvicorn src.main:app --port 8000`,
       cwd: repoRoot,
       port: 8000,
       // Explicitly blank, overriding whatever the repo root's own `.env`

@@ -19,7 +19,7 @@ import type { HandoffReason, SpanLatency } from '@/lib/types';
  * được vì sao, dẫn về file:dòng.
  *
  * Toàn bộ số liệu đến từ `src/techFacts.ts`, trích từ code thật trong
- * `P-173/src` và `.env.example`. Không có số minh hoạ nào trong file này.
+ * `src` và `.env.example`. Không có số minh hoạ nào trong file này.
  */
 
 /* ---------- nguyên tố dùng chung ---------- */
@@ -80,7 +80,7 @@ const Invariants: React.FC<{ title: string; items: string[] }> = ({ title, items
 /**
  * A measured number, or «—» when nothing was measured.
  *
- * The dash is load-bearing here. `viola_api.metrics` refuses to report a span
+ * The dash is load-bearing here. `alosm_api.metrics` refuses to report a span
  * that never happened as zero — with client-side TTS there are no audio frames,
  * so `turn.speech_to_audio` has nothing to measure, and `0 ms` would read as
  * «instant» instead of «not applicable». This screen must not undo that on the
@@ -116,7 +116,7 @@ export const TechSystemOverview: React.FC<{ latency: Record<string, SpanLatency>
       icon={<Server size={20} />}
       title="Độ trễ theo span"
       sub="Bốn span mà LatencyRecorder thật sự ghi. Không có span nào khác được đo."
-      right={<Src>viola_api/metrics.py</Src>}
+      right={<Src>alosm_api/metrics.py</Src>}
     />
 
     {/* Mục tiêu PRD đứng trên bốn ô span: nó là thứ quyết định bốn số kia
@@ -404,7 +404,7 @@ export const TechProviders: React.FC = () => (
       icon={<Building size={20} />}
       title="Sáu hạng mục cần nhà cung cấp"
       sub="Chỉ liệt kê nhà cung cấp thật — bản mô phỏng dùng cho kiểm thử không phải lựa chọn vận hành. «Chưa bật» nghĩa là adapter đã viết xong nhưng .env chưa trỏ vào."
-      right={<Src>viola_providers/registry.py</Src>}
+      right={<Src>alosm_providers/registry.py</Src>}
     />
 
     <div className="rounded-2xl border border-[#d3e9e9] bg-white overflow-hidden">
@@ -485,7 +485,7 @@ export const TechThresholds: React.FC = () => (
       icon={<Sliders size={20} />}
       title={`Ngưỡng · ${THRESHOLDS.length} biến môi trường`}
       sub="Giá trị mặc định lấy từ lớp Settings. Cột ràng buộc là điều kiện Pydantic thật, sai là sập lúc khởi động."
-      right={<Src>viola_api/config.py · .env.example</Src>}
+      right={<Src>alosm_api/config.py · .env.example</Src>}
     />
 
     <div className="grid grid-cols-2 gap-3">
