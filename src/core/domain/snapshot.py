@@ -14,7 +14,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.domain.failure import HandoffState, VoiceFailure
-from src.core.domain.places import PlaceCandidate
 from src.core.domain.quote import BookingResult
 from src.core.domain.schedule import RideSchedule
 from src.core.domain.support import PostBookingSupportState
@@ -35,14 +34,29 @@ SnapshotStatus = Literal[
 SnapshotIntent = Literal["BOOK_RIDE", "FARE_ESTIMATE", "TRIP_STATUS", "UNKNOWN"]
 
 
+class PlaceView(BaseModel):
+    """A place as the widget and the map see it. Coordinates are optional because the
+    legacy gazetteer has none; the engine path always fills them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    place_id: str
+    display_name: str
+    address: str
+    provider: str
+    city: str | None = None
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+
+
 class AddressSlot(BaseModel):
     """One end of the trip. ``confirmed`` means the customer picked a candidate."""
 
     model_config = ConfigDict(extra="forbid")
 
     raw: str | None = None
-    candidates: list[PlaceCandidate] = Field(default_factory=list)
-    selected: PlaceCandidate | None = None
+    candidates: list[PlaceView] = Field(default_factory=list)
+    selected: PlaceView | None = None
     confirmed: bool = False
 
 
@@ -73,7 +87,7 @@ class QuoteView(BaseModel):
     distance_km: float = Field(ge=0)
     eta_minutes: int = Field(ge=0)
     fingerprint: str
-    expires_at: str
+    expires_at: str | None = None  # engine estimates carry no expiry
     estimated: bool
 
 

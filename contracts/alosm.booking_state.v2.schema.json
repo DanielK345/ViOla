@@ -6,7 +6,7 @@
       "properties": {
         "candidates": {
           "items": {
-            "$ref": "#/$defs/PlaceCandidate"
+            "$ref": "#/$defs/PlaceView"
           },
           "title": "Candidates",
           "type": "array"
@@ -31,7 +31,7 @@
         "selected": {
           "anyOf": [
             {
-              "$ref": "#/$defs/PlaceCandidate"
+              "$ref": "#/$defs/PlaceView"
             },
             {
               "type": "null"
@@ -134,7 +134,9 @@
       "title": "HandoffState",
       "type": "object"
     },
-    "PlaceCandidate": {
+    "PlaceView": {
+      "additionalProperties": false,
+      "description": "A place as the widget and the map see it. Coordinates are optional because the\nlegacy gazetteer has none; the engine path always fills them.",
       "properties": {
         "address": {
           "title": "Address",
@@ -156,6 +158,34 @@
           "title": "Display Name",
           "type": "string"
         },
+        "lat": {
+          "anyOf": [
+            {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lat"
+        },
+        "lng": {
+          "anyOf": [
+            {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lng"
+        },
         "place_id": {
           "title": "Place Id",
           "type": "string"
@@ -171,7 +201,7 @@
         "address",
         "provider"
       ],
-      "title": "PlaceCandidate",
+      "title": "PlaceView",
       "type": "object"
     },
     "PostBookingSupportState": {
@@ -266,8 +296,16 @@
           "type": "integer"
         },
         "expires_at": {
-          "title": "Expires At",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
         },
         "fingerprint": {
           "title": "Fingerprint",
@@ -285,7 +323,6 @@
         "distance_km",
         "eta_minutes",
         "fingerprint",
-        "expires_at",
         "estimated"
       ],
       "title": "QuoteView",

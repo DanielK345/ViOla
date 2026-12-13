@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from src.core.domain.draft import BookingDraft
 from src.core.domain.failure import HandoffState, VoiceFailure
+from src.core.domain.places import PlaceCandidate
 from src.core.domain.schedule import RideSchedule
 from src.core.domain.snapshot import (
     AddressSlot,
     BookingSnapshotV2,
+    PlaceView,
     QuoteView,
     SnapshotIntent,
     SnapshotStatus,
@@ -20,9 +22,37 @@ from src.core.domain.snapshot import (
     VehicleSlot,
 )
 from src.core.domain.support import PostBookingSupportState
+from src.core.domain.types import VehicleType
 from src.core.domain.vehicle import _VEHICLE_OPTION_DETAILS, _VEHICLE_SPOKEN_LABELS, VEHICLE_TYPE_ORDER
 
 _ACTIVE_HANDOFF = {"pending", "accepted", "connected"}
+
+
+def place_view(candidate: PlaceCandidate) -> PlaceView:
+    return PlaceView(
+        place_id=candidate.place_id,
+        display_name=candidate.display_name,
+        address=candidate.address,
+        provider=candidate.provider,
+        city=candidate.city,
+    )
+
+
+def vehicle_slot(selected: VehicleType | None, query: str | None = None) -> VehicleSlot:
+    """The fixed AloSM catalog, with the customer's current choice."""
+
+    return VehicleSlot(
+        query=query,
+        options=[
+            VehicleOption(
+                value=vehicle_type,
+                display_name=_VEHICLE_SPOKEN_LABELS[vehicle_type].capitalize(),
+                subtitle=_VEHICLE_OPTION_DETAILS[vehicle_type],
+            )
+            for vehicle_type in VEHICLE_TYPE_ORDER
+        ],
+        selected=selected,
+    )
 
 
 def _derive_status(
@@ -64,29 +94,18 @@ def snapshot_from_draft(
         intent=intent,
         pickup=AddressSlot(
             raw=draft.pickup_query,
-            candidates=list(draft.pickup_candidates),
-            selected=draft.pickup,
+            candidates=[place_view(c) for c in draft.pickup_candidates],
+            selected=place_view(draft.pickup) if draft.pickup else None,
             confirmed=draft.pickup is not None,
         ),
         dropoff=AddressSlot(
             raw=draft.destination_query,
-            candidates=list(draft.destination_candidates),
-            selected=draft.destination,
+            candidates=[place_view(c) for c in draft.destination_candidates],
+            selected=place_view(draft.destination) if draft.destination else None,
             confirmed=draft.destination is not None,
         ),
         schedule=schedule,
-        vehicle=VehicleSlot(
-            query=draft.vehicle_query,
-            options=[
-                VehicleOption(
-                    value=vehicle_type,
-                    display_name=_VEHICLE_SPOKEN_LABELS[vehicle_type].capitalize(),
-                    subtitle=_VEHICLE_OPTION_DETAILS[vehicle_type],
-                )
-                for vehicle_type in VEHICLE_TYPE_ORDER
-            ],
-            selected=draft.vehicle_type,
-        ),
+        vehicle=vehicle_slot(draft.vehicle_type, draft.vehicle_query),
         quote=(
             QuoteView(
                 quote_id=quote.quote_id,

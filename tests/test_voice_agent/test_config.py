@@ -138,3 +138,10 @@ def test_livekit_inference_stt_requires_livekit_credentials() -> None:
     )
 
     assert config.stt_configuration_errors() == []
+
+
+def test_booking_core_defaults_to_legacy_and_accepts_only_known_modes() -> None:
+    assert settings().booking_core == "legacy"
+    assert settings(booking_core="shadow").booking_core == "shadow"
+    with pytest.raises(ValidationError):
+        settings(booking_core="both")

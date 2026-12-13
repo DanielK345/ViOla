@@ -24,6 +24,13 @@ class LiveKitVoiceSettings(BaseSettings):
     livekit_api_secret: SecretStr = SecretStr("")
     livekit_agent_name: str = "alosm-voice"
 
+    # Which brain handles a booking turn (docs/REFACTOR_VIOLA_INTEGRATION_PLAN.md, Phase 2):
+    #   legacy - BookingTask drives the call (default, today's behaviour)
+    #   shadow - the engine also reads every turn and only logs where it differs; it never
+    #            speaks, publishes or books
+    #   core   - the engine drives the call
+    booking_core: Literal["legacy", "shadow", "core"] = "legacy"
+
     # Default to LiveKit Inference so the voice worker does not require a
     # separate ElevenLabs account/API key. Deepgram Nova-3's multilingual mode
     # covers Vietnamese and is billed through the LiveKit Cloud project.
