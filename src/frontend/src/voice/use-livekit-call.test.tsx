@@ -148,6 +148,29 @@ describe('useLiveKitCall — booking state', () => {
     expect(result.current.serviceError).toContain('TTS_UNAVAILABLE')
   })
 
+  it('shows the failure carried by v2 and clears it when the next v2 snapshot has none', async () => {
+    const { result } = await started()
+    push(TOPIC_V2, v2({ revision: 3, failure: { code: 'STT_UNAVAILABLE', message: 'x', retryable: true, fallback_action: 'repeat_or_text' } }))
+    expect(result.current.serviceError).toContain('STT_UNAVAILABLE')
+
+    push(TOPIC_V2, v2({ revision: 3, failure: null }))
+    expect(result.current.serviceError).toBeNull()
+  })
+
+  it('moves the handoff forward from the snapshot and never back', async () => {
+    const { result } = await started()
+    const handoff = (status: string) => ({ handoff_id: 'h-1', status, reason_code: 'CUSTOMER_REQUESTED' })
+    push(TOPIC_V2, v2({ revision: 4, handoff: handoff('pending') }))
+    expect(result.current.chatAvailable).toBe(true)
+    expect(result.current.chatConnected).toBe(false)
+
+    push(TOPIC_V2, v2({ revision: 5, handoff: handoff('connected') }))
+    expect(result.current.chatConnected).toBe(true)
+
+    push(TOPIC_V2, v2({ revision: 6, handoff: handoff('pending') }))
+    expect(result.current.chatConnected).toBe(true)
+  })
+
   it('ignores a v2 snapshot older than the one on screen', async () => {
     const { result } = await started()
     push(TOPIC_V2, v2({ revision: 5 }))
@@ -221,6 +244,18 @@ describe('useLiveKitCall — typed commands', () => {
       ['vehicle.choose', { vehicle_type: 'CAR_4' }],
       ['schedule.choose', { kind: 'now' }],
     ])
+  })
+
+  it('sends a picked pickup time as a typed command with the Vietnam offset', async () => {
+    const { result } = await started()
+    // 2026-12-14T01:30:00Z is 08:30 in Vietnam.
+    await act(async () => {
+      await result.current.chooseSchedule('LATER', '8 giờ 30 sáng mai', Date.UTC(2026, 11, 14, 1, 30))
+    })
+
+    const [call] = FakeRoom.last.performRpc.mock.calls[0]
+    expect(call.method).toBe('schedule.choose')
+    expect(JSON.parse(call.payload)).toEqual({ kind: 'scheduled', pickup_at: '2026-12-14T08:30:00+07:00' })
   })
 
   it('falls back to a sentence when the agent cannot be reached by RPC', async () => {

@@ -91,7 +91,8 @@ export interface CallController {
   correctSlot: (slot: SlotKind) => Promise<void>
   chooseVehicle: (vehicleId: string) => Promise<void>
   /** `text` carries what the customer typed; required for `LATER`, ignored for `NOW`. */
-  chooseSchedule: (kind: ScheduleKind, text?: string) => Promise<void>
+  /** `pickupAtMs` (epoch ms) sends a typed command; without it a LATER ride is described in words. */
+  chooseSchedule: (kind: ScheduleKind, text?: string, pickupAtMs?: number) => Promise<void>
   confirmBooking: () => Promise<void>
   escalate: (reason: HandoffReason) => Promise<void>
   /**

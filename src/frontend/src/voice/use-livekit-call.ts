@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ParticipantKind, Room, RoomEvent, Track } from 'livekit-client'
 
 import { ApiError, api } from '@/api'
-import type { CallSnapshot, HandoffProgress, TranscriptEntry, VehicleOption } from '@/lib/types'
+import type { CallSnapshot, HandoffProgress, QueueStatus, TranscriptEntry, VehicleOption } from '@/lib/types'
 import { EMPTY_SLOT } from '@/lib/types'
 import { evaluateBookingReadiness } from '@/lib/booking-guard'
 import type { CallController, UseCallOptions } from './call-types'
@@ -163,6 +163,20 @@ function snapshotFromVoiceState(
   }
 }
 
+const HANDOFF_STATUS: Record<string, QueueStatus> = {
+  pending: 'WAITING',
+  accepted: 'ACCEPTED',
+  connected: 'ACCEPTED',
+  resolved: 'RESOLVED',
+  failed: 'ABANDONED',
+}
+const HANDOFF_ORDER: QueueStatus[] = ['WAITING', 'ACCEPTED', 'RESOLVED', 'ABANDONED']
+
+/** ISO-8601 with the +07:00 offset the command contract requires, whatever zone the browser is in. */
+function toVietnamIso(epochMs: number): string {
+  return new Date(epochMs + 7 * 3_600_000).toISOString().replace(/\.\d{3}Z$/, '+07:00')
+}
+
 function failureText(value: unknown): string | null {
   const failure = object(value)
   if (!failure) return null
@@ -278,10 +292,16 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
     const handoffState = object(raw.handoff)
     const handoffId = typeof handoffState?.handoff_id === 'string' ? handoffState.handoff_id : null
     if (handoffId) {
+      const published = HANDOFF_STATUS[String(handoffState?.status ?? '')] ?? 'WAITING'
       setHandoff((current) => {
-        if (current?.queueEntryId === handoffId) return current
+        if (current?.queueEntryId === handoffId) {
+          // The snapshot only ever moves the status forward; the queue poll stays the source of the detail.
+          return HANDOFF_ORDER.indexOf(published) > HANDOFF_ORDER.indexOf(current.status)
+            ? { ...current, status: published }
+            : current
+        }
         callbacksRef.current.onHandedOff?.(handoffId)
-        return { queueEntryId: handoffId, status: 'WAITING' }
+        return { queueEntryId: handoffId, status: published }
       })
     }
 
@@ -500,13 +520,19 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
     const vehicle = vehicles.find((item) => item.id === vehicleId)
     await runCommand('vehicle.choose', { vehicle_type: vehicleId }, `Tôi chọn ${vehicle?.label ?? vehicleId}.`)
   }, [runCommand, vehicles])
-  const chooseSchedule = useCallback(async (kind: 'NOW' | 'LATER', text?: string) => {
+  const chooseSchedule = useCallback(async (kind: 'NOW' | 'LATER', text?: string, pickupAtMs?: number) => {
     if (kind === 'NOW') {
       await runCommand('schedule.choose', { kind: 'now' }, 'Tôi muốn đặt xe ngay bây giờ.')
       return
     }
+    const spoken = `Tôi muốn đặt xe ${text ?? 'vào thời gian đã nói'}.`
+    if (pickupAtMs !== undefined && Number.isFinite(pickupAtMs)) {
+      // A picked instant is a typed command; the worker converts it with its own clock and refuses far days.
+      await runCommand('schedule.choose', { kind: 'scheduled', pickup_at: toVietnamIso(pickupAtMs) }, spoken)
+      return
+    }
     // A time said in words ("8 giờ sáng mai") is for the worker's own parser, so it goes as speech would.
-    await sendText(`Tôi muốn đặt xe ${text ?? 'vào thời gian đã nói'}.`)
+    await sendText(spoken)
   }, [runCommand, sendText])
   const confirmBooking = useCallback(async () => {
     const fingerprint = fingerprintRef.current

@@ -547,9 +547,11 @@ export function createHttpApiClient({ baseUrl, getToken }: HttpOptions): ApiClie
       if (!activeSessionId) throw new ApiError('UNAUTHORIZED', 'Không có phiên đặt xe đang hoạt động.')
       const result = await request('/handoffs', body({
         session_id: activeSessionId,
-        reason: payload.summary,
+        // The backend requires both texts non-empty and caps them (500 / 4000), so an empty or long
+        // summary would turn into a 422 on the one request that gets a customer to a human.
+        reason: (payload.summary.trim() || 'Khách yêu cầu gặp tổng đài viên').slice(0, 500),
         reason_code: payload.reason,
-        summary: payload.summary,
+        summary: (payload.summary.trim() || 'Khách yêu cầu gặp tổng đài viên').slice(0, 4000),
         pending_action: 'CONTINUE_BOOKING',
       }))
       return queueEntryFromApi(result)

@@ -130,6 +130,29 @@ describe('createHttpApiClient', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('keeps the handoff request inside the backend limits even for an empty or huge summary', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')))
+      return new Response(JSON.stringify({ session_id: 's-1', handoff_id: 'h-1', status: 'pending' }), { status: 200 })
+    }))
+    const client = createHttpApiClient({ baseUrl: 'http://localhost:8000', getToken: () => 'token' })
+    await client.createConversationSession('WEB_VOICE')
+
+    for (const summary of ['', '   ', 'x'.repeat(5_000)]) {
+      await client.requestHandoff({ reason: 'CUSTOMER_REQUESTED', summary } as never).catch(() => undefined)
+    }
+
+    const sent = bodies.slice(1)
+    expect(sent).toHaveLength(3)
+    for (const item of sent) {
+      expect(String(item.reason).length).toBeGreaterThan(0)
+      expect(String(item.reason).length).toBeLessThanOrEqual(500)
+      expect(String(item.summary).length).toBeGreaterThan(0)
+      expect(String(item.summary).length).toBeLessThanOrEqual(4_000)
+    }
+  })
+
   it('finishes a server two-factor login challenge', async () => {
     const responses = [
       new Response(JSON.stringify({ requires_2fa: true, pending_token: 'pending-1' }), { status: 200 }),
