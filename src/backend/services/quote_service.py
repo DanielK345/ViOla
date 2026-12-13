@@ -56,11 +56,30 @@ class QuoteService:
         return context_hash, signature
 
     async def issue_quote(
-        self, *, user_id: str, session_id: str, pickup_place_id: str, destination_place_id: str, vehicle_type: str
+        self,
+        *,
+        user_id: str,
+        session_id: str,
+        pickup_place_id: str,
+        destination_place_id: str,
+        vehicle_type: str,
+        route_distance_km: float | None = None,
+        route_duration_minutes: int | None = None,
+        route_provider: str | None = None,
     ) -> dict[str, object]:
-        draft = self.pricing.estimate_fare(
-            pickup_place_id=pickup_place_id, destination_place_id=destination_place_id, vehicle_type=vehicle_type
-        )
+        """Issue a signed quote. With ``route_distance_km`` the fare comes from a measured route."""
+        if route_distance_km is not None:
+            draft = self.pricing.estimate_fare_for_route(
+                pickup_place_id=pickup_place_id,
+                destination_place_id=destination_place_id,
+                vehicle_type=vehicle_type,
+                distance_km=route_distance_km,
+                duration_minutes=route_duration_minutes,
+            )
+        else:
+            draft = self.pricing.estimate_fare(
+                pickup_place_id=pickup_place_id, destination_place_id=destination_place_id, vehicle_type=vehicle_type
+            )
         catalog_snapshot = self.pricing.catalog.model_dump(mode="json")
         catalog_row = await self.repository.ensure_pricing_catalog(catalog_snapshot)
         quote_id = f"quote_{uuid4().hex[:16]}"
@@ -71,8 +90,8 @@ class QuoteService:
             "distance_meters": round(float(draft["distance_km"]) * 1000),
             "duration_seconds": int(draft["eta_minutes"]) * 60,
             "traffic_timestamp": draft["issued_at"],
-            "provider": "DETERMINISTIC_DEMO",
-            "provider_payload_version": "1.0.0",
+            "provider": route_provider if route_distance_km is not None and route_provider else "DETERMINISTIC_DEMO",
+            "provider_payload_version": "route-1" if route_distance_km is not None else "1.0.0",
         }
         breakdown = dict(draft["fare_breakdown"])
         pricing_snapshot = {

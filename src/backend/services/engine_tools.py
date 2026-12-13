@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from typing import NamedTuple
 
 from src.backend.maps.contracts import (
     MapProviderTimeoutError,
@@ -63,6 +64,9 @@ _COUNTRY_SUFFIXES = {"việt nam", "vietnam", "viet nam"}
 _MAX_CANDIDATES = 5
 
 CreateBooking = Callable[..., Awaitable[CreateBookingOutput]]
+# Called after a fare is priced, with the measured route, so a durable gateway can persist
+# and sign it. Raising ViolaError there means "no quote".
+QuoteIssued = Callable[[QuoteFareInput, FareQuote, "RouteMeasurement"], Awaitable[None]]
 RequestHandoff = Callable[[RequestHandoffInput], Awaitable[RequestHandoffOutput]]
 
 
@@ -85,6 +89,12 @@ def to_engine_candidate(place: PlaceCandidate) -> AddressCandidate:
     )
 
 
+class RouteMeasurement(NamedTuple):
+    distance_km: float
+    duration_minutes: int
+    provider: str
+
+
 class EngineTools:
     """``ConversationTools`` over AloSM's geocoding, routing and pricing."""
 
@@ -96,6 +106,7 @@ class EngineTools:
         pricing: PricingService | None = None,
         create_booking: CreateBooking | None = None,
         request_handoff: RequestHandoff | None = None,
+        on_quote: QuoteIssued | None = None,
         operators_available: Callable[[], int | None] = lambda: None,
         alias: Callable[[str], str | None] = canonical_place_name,
     ) -> None:
@@ -104,6 +115,7 @@ class EngineTools:
         self._pricing = pricing or PricingService()
         self._create_booking = create_booking
         self._request_handoff = request_handoff
+        self._on_quote = on_quote
         self._operators_available = operators_available
         self._alias = alias
 
@@ -161,16 +173,18 @@ class EngineTools:
             distance_km=distance_km,
             duration_minutes=max(1, round(route.duration_seconds / 60)),
         )
-        return QuoteFareOutput(
-            quote=FareQuote(
-                vehicle_id=vehicle_id,
-                vehicle_label=VEHICLE_LABELS.get(vehicle_id, vehicle_id),
-                currency="VND",
-                amount=int(priced["fare_amount"]),  # type: ignore[call-overload]
-                distance_km=float(priced["distance_km"]),  # type: ignore[arg-type]
-                eta_minutes=int(priced["eta_minutes"]),  # type: ignore[call-overload]
-            )
+        fare = FareQuote(
+            vehicle_id=vehicle_id,
+            vehicle_label=VEHICLE_LABELS.get(vehicle_id, vehicle_id),
+            currency="VND",
+            amount=int(priced["fare_amount"]),  # type: ignore[call-overload]
+            distance_km=float(priced["distance_km"]),  # type: ignore[arg-type]
+            eta_minutes=int(priced["eta_minutes"]),  # type: ignore[call-overload]
         )
+        if self._on_quote is not None:
+            measurement = RouteMeasurement(distance_km, max(1, round(route.duration_seconds / 60)), route.provider)
+            await self._on_quote(payload, fare, measurement)
+        return QuoteFareOutput(quote=fare)
 
     # -- side-effecting tools: injected, owned by the worker --------------------------------
 
