@@ -52,7 +52,14 @@ class HandoffResponseDTO(BaseModel):
 class HandoffResolveDTO(BaseModel):
     """How the operator closed the call. Both fields are optional so a bare POST still resolves."""
 
-    reason: Literal["BOOKED", "ANSWERED", "ESCALATED", "CUSTOMER_LEFT", "OTHER"] | None = None
+    reason: Literal[
+        "BOOKED",
+        "ANSWERED",
+        "ESCALATED",
+        "CUSTOMER_LEFT",
+        "NO_RIDE_NEEDED",
+        "OTHER",
+    ] | None = None
     note: str | None = Field(default=None, max_length=500)
 
 

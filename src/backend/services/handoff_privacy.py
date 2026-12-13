@@ -51,7 +51,9 @@ _SAFE_QUEUES = frozenset(
 )
 _SAFE_PENDING_ACTIONS = frozenset({"CONTINUE_BOOKING"})
 _SAFE_STATUSES = frozenset({"pending", "accepted", "connected", "resolved", "failed"})
-_SAFE_RESOLUTION_REASONS = frozenset({"BOOKED", "ANSWERED", "ESCALATED", "CUSTOMER_LEFT", "OTHER"})
+_SAFE_RESOLUTION_REASONS = frozenset(
+    {"BOOKED", "ANSWERED", "ESCALATED", "CUSTOMER_LEFT", "NO_RIDE_NEEDED", "OTHER"}
+)
 _SAFE_VEHICLES = frozenset({"MOTORBIKE", "CAR_4", "CAR_7", "LUXURY"})
 _SAFE_CONFIRMATION_STATUSES = frozenset({"not_requested", "awaiting", "confirmed"})
 _SAFE_FAILURE_CODES = frozenset(

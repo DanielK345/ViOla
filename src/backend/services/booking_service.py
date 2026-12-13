@@ -33,6 +33,12 @@ class BookingService:
             "vehicle_type": payload.get("vehicle_type"),
         }
         request_payload = {"quote_id": quote_id, "user_id": user_id, "session_id": session_id, **expected}
+        schedule = payload.get("schedule")
+        if isinstance(schedule, dict):
+            # A changed pickup time is a materially different booking request.
+            # Keep the key absent for immediate/legacy bookings so retries made
+            # before this field was added retain their original request hash.
+            request_payload["schedule"] = schedule
         request_hash = hashlib.sha256(
             json.dumps(request_payload, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
@@ -46,6 +52,7 @@ class BookingService:
                 request_hash=request_hash,
                 pickup=payload.get("pickup") if isinstance(payload.get("pickup"), dict) else None,
                 destination=payload.get("destination") if isinstance(payload.get("destination"), dict) else None,
+                schedule=schedule if isinstance(schedule, dict) else None,
                 eta_minutes=None,
                 pickup_place_id=str(expected["pickup_place_id"]) if expected["pickup_place_id"] is not None else None,
                 destination_place_id=(

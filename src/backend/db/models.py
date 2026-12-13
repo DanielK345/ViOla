@@ -18,7 +18,9 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -26,6 +28,8 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -126,12 +130,22 @@ class RideSession(Base):
 
 class Booking(Base):
     __tablename__ = "bookings"
+    __table_args__ = (
+        Index(
+            "ix_bookings_scheduled_at",
+            text("((schedule_json ->> 'atEpochMs')::BIGINT)"),
+            postgresql_where=text("schedule_json ->> 'atEpochMs' IS NOT NULL"),
+        ).ddl_if(dialect="postgresql"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     session_id: Mapped[str] = mapped_column(String(32), ForeignKey("ride_sessions.id"), index=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
     pickup: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
     destination: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
+    # Mirrors ViOla's trips.schedule_json. In P-160 the booking is the durable
+    # ride request; Trip is created later for dispatch status.
+    schedule: Mapped[dict | None] = mapped_column("schedule_json", JSON_DOCUMENT, nullable=True)
     vehicle_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="SEARCHING_DRIVER")
     estimated_fare: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -183,6 +197,11 @@ class Handoff(Base):
     __table_args__ = (
         Index("ix_handoffs_status_priority", "status", "priority"),
         Index("ix_handoffs_operator_status", "operator_id", "status"),
+        CheckConstraint(
+            "resolution_reason IS NULL OR resolution_reason IN "
+            "('CUSTOMER_LEFT', 'NO_RIDE_NEEDED', 'OTHER', 'BOOKED', 'ANSWERED', 'ESCALATED')",
+            name="ck_handoffs_resolution_reason",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -203,6 +222,7 @@ class Handoff(Base):
     operator_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     room_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     context_snapshot: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
+    outcome_json: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
     # Set when the customer hangs up. An open handoff with this set no longer holds its operator's seat.
     customer_left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolution_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -211,6 +231,25 @@ class Handoff(Base):
 
 class Call(Base):
     __tablename__ = "calls"
+    __table_args__ = (
+        Index("ix_calls_started", text("started_at DESC")),
+        CheckConstraint(
+            "outcome IS NULL OR outcome IN ('AI_COMPLETED', 'HITL_COMPLETED', 'FAILED')",
+            name="ck_calls_outcome",
+        ),
+        CheckConstraint(
+            "handoff_reason IS NULL OR handoff_reason IN "
+            "('LOW_STT_CONFIDENCE', 'LOW_INTENT_CONFIDENCE', 'REPEATED_RECOGNITION_FAILURE', "
+            "'ADDRESS_DISAMBIGUATION_EXHAUSTED', 'TOOL_FAILURE', 'UNSUPPORTED_REQUEST', "
+            "'CUSTOMER_REQUESTED', 'SUSPECTED_INJECTION', 'TURN_LIMIT_EXCEEDED')",
+            name="ck_calls_handoff_reason",
+        ),
+        CheckConstraint(
+            "resolution_reason IS NULL OR resolution_reason IN "
+            "('CUSTOMER_LEFT', 'NO_RIDE_NEEDED', 'OTHER')",
+            name="ck_calls_resolution_reason",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     session_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("ride_sessions.id"), nullable=True)
@@ -218,6 +257,61 @@ class Call(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    handoff_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recording_available: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    resolution_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    handled_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class CallTranscript(Base):
+    """Redacted transcript entries retained for call history."""
+
+    __tablename__ = "call_transcripts"
+    __table_args__ = (
+        UniqueConstraint("call_id", "entry_id", name="uq_call_transcripts_call_entry"),
+        CheckConstraint("role IN ('agent', 'customer', 'operator', 'system')", name="ck_call_transcripts_role"),
+        Index("ix_call_transcripts_call", "call_id", "occurred_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BIGINT_PRIMARY_KEY, primary_key=True, autoincrement=True)
+    call_id: Mapped[str] = mapped_column(String(32), ForeignKey("calls.id", ondelete="CASCADE"), nullable=False)
+    entry_id: Mapped[str] = mapped_column(Text, nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    text_redacted: Mapped[str] = mapped_column(Text, nullable=False)
+    occurred_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    is_final: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class VoiceCall(Base):
+    """Metadata for LiveKit customer/operator voice sessions; signaling/media stay external."""
+
+    __tablename__ = "voice_calls"
+    __table_args__ = (
+        CheckConstraint("initiated_by IN ('customer', 'operator')", name="ck_voice_calls_initiated_by"),
+        CheckConstraint(
+            "status IN ('IDLE', 'RINGING', 'CONNECTING', 'CONNECTED', 'RECONNECTING', 'ENDED', 'FAILED')",
+            name="ck_voice_calls_status",
+        ),
+        Index("ix_voice_calls_call_started", "call_id", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BIGINT_PRIMARY_KEY, primary_key=True, autoincrement=True)
+    call_id: Mapped[str] = mapped_column(String(32), ForeignKey("calls.id", ondelete="CASCADE"), nullable=False)
+    queue_entry_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("handoffs.id", ondelete="CASCADE"), nullable=False
+    )
+    initiated_by: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    started_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    connected_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    ended_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    end_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ConversationEvent(Base):

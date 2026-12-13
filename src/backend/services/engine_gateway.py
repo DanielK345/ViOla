@@ -180,6 +180,13 @@ class DurableEngineGateway:
                     "vehicle_type": issued.vehicle_id,
                     "pickup": pickup.model_dump(mode="json"),
                     "destination": destination.model_dump(mode="json"),
+                    # ViOla's nullable schedule means NOW for old/immediate
+                    # bookings. Persist only explicit future pickup times.
+                    "schedule": (
+                        payload.schedule.model_dump(mode="json", by_alias=True)
+                        if payload.schedule is not None and payload.schedule.kind.value == "LATER"
+                        else None
+                    ),
                 }
             )
         except Exception as exc:
