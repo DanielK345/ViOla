@@ -83,6 +83,32 @@ def test_secret_keys_do_not_appear_in_the_settings_repr() -> None:
     assert "very-secret" not in repr(settings(goong_api_key="very-secret", gogoduk_api_key="very-secret"))
 
 
+# Goong's Maptiles key is the one key meant for the browser: it only loads tiles and the Goong dashboard
+# restricts it to our referrers. It is a different credential from GOONG_API_KEY (REST), which stays server-side.
+PUBLIC_BROWSER_KEY = "VITE_GOONG_MAPTILES_KEY"
+_BROWSER_KEY_NAMES = re.compile(r"VITE_[A-Z0-9_]*(GOONG|GOGODUK|GEOCODER|MAPS?_API|API_KEY|SECRET|TOKEN)", re.IGNORECASE)
+_BROWSER_KEY_ACCESS = re.compile(r"import\.meta\.env\.VITE_[A-Z0-9_]*(GOONG|GOGODUK|API_KEY|SECRET)")
+
+
+def _without_public_key(text: str) -> str:
+    """Drop exactly the allowed name; any other variable, even one that merely starts with it, still counts."""
+    return re.sub(rf"\b{PUBLIC_BROWSER_KEY}\b", "", text)
+
+
+def test_only_the_goong_maptiles_key_may_use_a_vite_name() -> None:
+    assert not _BROWSER_KEY_NAMES.search(_without_public_key("VITE_GOONG_MAPTILES_KEY=abc"))
+    assert not _BROWSER_KEY_ACCESS.search(_without_public_key("import.meta.env.VITE_GOONG_MAPTILES_KEY?.trim()"))
+    for forbidden in (
+        "VITE_GOONG_API_KEY=abc",
+        "VITE_GOONG_MAPTILES_KEY_BACKUP=abc",
+        "VITE_GOONG_REST_KEY=abc",
+        "VITE_GOGODUK_API_KEY=abc",
+        "VITE_MAPS_API=abc",
+    ):
+        assert _BROWSER_KEY_NAMES.search(_without_public_key(forbidden)), forbidden
+    assert _BROWSER_KEY_ACCESS.search(_without_public_key("import.meta.env.VITE_GOONG_API_KEY"))
+
+
 def test_map_keys_never_reach_the_browser_bundle_configuration() -> None:
     """Anything named VITE_* is inlined into the shipped JavaScript."""
     leaked: list[str] = []
@@ -92,14 +118,12 @@ def test_map_keys_never_reach_the_browser_bundle_configuration() -> None:
         if not path.is_file():
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
-            if re.search(
-                r"VITE_[A-Z0-9_]*(GOONG|GOGODUK|GEOCODER|MAPS?_API|API_KEY|SECRET|TOKEN)", line, re.IGNORECASE
-            ):
+            if _BROWSER_KEY_NAMES.search(_without_public_key(line)):
                 leaked.append(f"{path.relative_to(ROOT)}:{number}")
     source = ROOT / "src" / "frontend" / "src"
     for path in source.rglob("*"):
         if path.suffix in {".ts", ".tsx"} and path.is_file():
             text = path.read_text(encoding="utf-8", errors="ignore")
-            if re.search(r"import\.meta\.env\.VITE_[A-Z0-9_]*(GOONG|GOGODUK|API_KEY|SECRET)", text):
+            if _BROWSER_KEY_ACCESS.search(_without_public_key(text)):
                 leaked.append(str(path.relative_to(ROOT)))
     assert not leaked, "map or API keys must stay backend-only: " + ", ".join(leaked)
