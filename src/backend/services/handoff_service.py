@@ -10,7 +10,6 @@ from src.backend.schemas.handoff import HandoffStatus
 from src.backend.services.handoff_privacy import sanitize_handoff_payload, sanitize_handoff_record
 from src.core.engine.domain.pii import redact_text
 
-
 _memory_chat: dict[str, list[dict[str, object]]] = {}
 
 
