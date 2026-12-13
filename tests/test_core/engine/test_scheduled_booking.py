@@ -13,7 +13,7 @@ from datetime import datetime
 import pytest
 
 from src.core.engine.conversation import next_action
-from src.core.engine.conversation.policy import ActionKind
+from src.core.engine.conversation.flow import ActionKind
 from src.core.engine.conversation.schedule import VN_TZ
 from src.core.engine.domain import CallStatus, HandoffReason, ScheduleKind, SlotKind
 from tests.test_core.engine.test_machine import FIXED_NOW_MS, RecordingSink, build, started

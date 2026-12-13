@@ -22,7 +22,6 @@ from src.core.engine.conversation import (
     detect_self_introduction_request,
     extract_addresses,
     next_action,
-    policy,
     read_back,
     summarize_for_operator,
 )
@@ -36,6 +35,7 @@ from src.core.engine.domain import (
     SlotKind,
 )
 from src.core.engine.guardrails import is_out_of_scope
+from src.core.nlu import closing as policy  # the phrase tables and ``_meta_core`` live here now
 from tests.test_core.engine.factories import candidate
 
 

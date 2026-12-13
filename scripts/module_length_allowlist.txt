@@ -12,4 +12,3 @@ src/agents/legacy/workflows/booking/workflow.py | legacy text agent; deleted wit
 src/agents/capabilities/booking.py | legacy text agent; deleted with src/agents in Phase 2.4
 src/frontend/src/features/livekit/LiveKitCallContent.tsx | 408 lines: one call-screen component after the split; becomes hooks plus smaller components with the Phase 4 widget
 src/core/engine/conversation/machine.py | ported verbatim from ViOla (ConversationMachine); split into slots/confirmation/vehicle/schedule_flow/handoff mixins in Phase 2.1b
-src/core/engine/conversation/policy.py | ported verbatim from ViOla (intent and phrase detection); fold into src/core/nlu with the existing AloSM rules in Phase 2.1b

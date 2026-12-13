@@ -19,14 +19,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from src.core.engine.domain import CallSnapshot, Intent, VehicleOption
-
-from .policy import (
-    classify_intent,
-    detect_affirmation,
-    detect_vehicle,
-    extract_addresses,
-    extract_contextual_correction,
-)
+from src.core.nlu.address_extraction import extract_addresses, extract_contextual_correction
+from src.core.nlu.affirmation import detect_affirmation
+from src.core.nlu.intent import classify_intent
+from src.core.nlu.vehicle_match import detect_vehicle
 
 logger = logging.getLogger("viola")
 
