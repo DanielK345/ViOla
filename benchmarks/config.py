@@ -162,7 +162,7 @@ def calculate_maps_cost(
 
 
 # ---------------------------------------------------------------------------
-# Latency targets (from latency-remediation-plan.md)
+# Latency targets (from docs/archive/latency-remediation-plan.md)
 # ---------------------------------------------------------------------------
 
 @dataclass
