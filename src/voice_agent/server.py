@@ -23,6 +23,7 @@ from src.voice_agent.agent import AloSMAgent
 from src.voice_agent.booking_core.factory import make_core_factory
 from src.voice_agent.config import get_livekit_voice_settings
 from src.voice_agent.lifecycle.audio_track_logging import register_room_audio_track_logging
+from src.voice_agent.lifecycle.customer_presence import register_customer_presence
 from src.voice_agent.lifecycle.greeting import request_initial_greeting
 from src.voice_agent.lifecycle.operator_takeover import register_operator_takeover
 from src.voice_agent.lifecycle.provider_failure import register_provider_failure_sync
@@ -344,6 +345,7 @@ async def alosm_voice_session(ctx: JobContext) -> None:
     )
     drain_operator_takeover = register_operator_takeover(session, state_store)
     ctx.add_shutdown_callback(drain_operator_takeover)
+    ctx.add_shutdown_callback(register_customer_presence(session))
     await publish_booking_state(session)
     event_log.emit("worker_milestone", milestone="initial_state_published")
     if not await agent.start_core(recovered=recovered):

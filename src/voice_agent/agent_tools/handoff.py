@@ -20,6 +20,19 @@ logger = logging.getLogger("src.voice_agent.agent")
 class HandoffToolsMixin:
     """Handoff wait state, handoff creation and the request_handoff tool."""
 
+    def _handoff_extra_context(self) -> dict[str, object] | None:
+        """The booking core's latest snapshot and transcript, when it is the one driving the call."""
+
+        provider = getattr(self, "handoff_context", None)
+        if provider is None:
+            return None
+        try:
+            return provider()
+        except Exception:
+            # A handoff without extra context is far better than no handoff.
+            logger.exception("could not collect handoff context")
+            return None
+
     @staticmethod
     def _handoff_is_active(response: str) -> bool:
         try:
@@ -62,7 +75,12 @@ class HandoffToolsMixin:
         room_name = getattr(room, "name", None)
         logger.info("handoff_create_started session=%s", self._session_data.app_session_id)
         try:
-            record = await self._handoffs.create(self._session_data, reason=reason, room_name=room_name)
+            record = await self._handoffs.create(
+                self._session_data,
+                reason=reason,
+                room_name=room_name,
+                extra_context=self._handoff_extra_context(),
+            )
             self._session_data.handoff_requested = True
             self._session_data.handoff = HandoffState(
                 handoff_id=str(record["handoff_id"]),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Protocol
 
 from src.backend.services.handoff_service import HandoffService
@@ -49,6 +50,7 @@ class HandoffToolsService:
         *,
         reason: str,
         room_name: str | None = None,
+        extra_context: Mapping[str, object] | None = None,
     ) -> dict[str, object]:
         draft = userdata.booking_draft
         summary_parts = [f"Lý do: {reason}"]
@@ -69,6 +71,10 @@ class HandoffToolsService:
             "booking_state": draft.public_state(),
             "last_failure": userdata.last_failure.model_dump(mode="json") if userdata.last_failure else None,
         }
+        if extra_context:
+            # The engine's latest snapshot and redacted transcript. Only these two keys are accepted; the
+            # backend sanitizer validates and redacts them again before an operator sees anything.
+            context_snapshot.update({key: extra_context[key] for key in ("snapshot", "transcript") if key in extra_context})
         reason_code, priority, severity, queue, immediate = self._classify(reason)
         return await self._service.create_handoff_durable(
             {

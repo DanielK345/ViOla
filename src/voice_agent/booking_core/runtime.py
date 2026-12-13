@@ -36,7 +36,7 @@ from src.core.engine.domain import (
     ViolaError,
 )
 from src.core.engine.domain.tools import CreateBookingInput, RequestHandoffInput
-from src.core.engine.snapshot_bridge import is_current_fingerprint
+from src.core.engine.snapshot_bridge import is_current_fingerprint, snapshot_from_call
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +126,24 @@ class CoreRuntime:
     @property
     def snapshot(self) -> CallSnapshot:
         return self.machine.snapshot
+
+    def handoff_context(self, *, session_id: str, recovered: bool = False) -> dict[str, object]:
+        """What an operator needs to carry on: the latest published snapshot and the turns so far.
+
+        Transcript text is already stored redacted by the engine; the backend redacts it again.
+        """
+
+        snapshot = snapshot_from_call(
+            self.machine.snapshot, session_id=session_id, booking=self.sink.booking, recovered=recovered
+        )
+        return {
+            "snapshot": snapshot.model_dump(mode="json"),
+            "transcript": [
+                {"role": entry.role.value, "text": entry.text, "at": entry.at}
+                for entry in self.machine.transcript
+                if entry.final
+            ],
+        }
 
     def export_state(self) -> dict[str, object]:
         """What survives a worker restart. Transcript text is deliberately not kept."""

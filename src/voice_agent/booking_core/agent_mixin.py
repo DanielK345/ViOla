@@ -39,6 +39,15 @@ class CoreTurnMixin:
         core = self._core_runtime()
         return core is not None and core.mode == "core"
 
+    def handoff_context(self) -> dict[str, object] | None:
+        """Snapshot and redacted transcript for a handoff. Only when the engine is driving the call."""
+
+        core = self._core_runtime()
+        userdata = getattr(self, "_session_data", None)
+        if core is None or core.mode != "core" or userdata is None:
+            return None
+        return core.handoff_context(session_id=userdata.app_session_id, recovered=userdata.recovered)
+
     async def start_core(self, *, recovered: bool) -> bool:
         """Register command RPC and greet a new call. True when the engine did the greeting."""
 
