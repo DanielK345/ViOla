@@ -4,5 +4,17 @@
 # Plan: docs/REFACTOR_VIOLA_INTEGRATION_PLAN.md
 
 src/voice_agent/transcript_rewrite.py | leaves the hot path in Phase 2.3; removed or folded into the extractor in Phase 2.4
-src/frontend/src/pages/Payment/PaymentPage.tsx | demo host page; moves to host-demo and is split opportunistically
-src/frontend/src/features/ai-assistant/context/VoiceAssistantContext.tsx | state, actions and REST text path; split in Phase 1/4
+src/backend/db/models.py | grows with each migration (0008-0011); split by aggregate with the repository work
+src/frontend/src/api/fake/fake-client.ts | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/api/http-client.ts | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/AdminLayout.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/AdminTechViews.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/AppLayout.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/DispatcherHistoryView.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/DispatcherLayout.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/LoginScreen.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/WebLayout.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/components/trip-map.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/live/customer-console.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/live/operator-console.tsx | adopted from ViOla web-v2; split opportunistically when the screen is next changed
+src/frontend/src/voice/use-livekit-call.ts | adopted from ViOla web-v2; split opportunistically when the screen is next changed
