@@ -14,6 +14,7 @@ from src.voice_agent.safety import (
 )
 from src.voice_agent.session_data import AloSMSessionData
 from src.voice_agent.tools.handoffs import HandoffToolsService
+from tests.test_voice_agent.agent_patches import patch_agent_publish
 
 
 class _SpeechHandle:
@@ -67,7 +68,7 @@ async def test_emergency_question_gets_immediate_safety_guidance_before_llm(
         handoffs=HandoffToolsService(durable_handoff),
     )
     agent._activity = SimpleNamespace(session=session)  # type: ignore[assignment]
-    monkeypatch.setattr("src.voice_agent.agent.publish_booking_state", _noop_publish)
+    patch_agent_publish(monkeypatch, _noop_publish)
 
     with pytest.raises(StopResponse):
         await agent.on_user_turn_completed(
@@ -125,7 +126,7 @@ async def test_emergency_keeps_safety_guidance_when_handoff_is_unavailable(
         handoffs=HandoffToolsService(_FailingDurableHandoff()),
     )
     agent._activity = SimpleNamespace(session=session)  # type: ignore[assignment]
-    monkeypatch.setattr("src.voice_agent.agent.publish_booking_state", _noop_publish)
+    patch_agent_publish(monkeypatch, _noop_publish)
 
     with pytest.raises(StopResponse):
         await agent.on_user_turn_completed(

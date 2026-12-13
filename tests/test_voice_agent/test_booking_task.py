@@ -30,6 +30,7 @@ from src.voice_agent.tasks.booking import (
     seed_complete_booking_turn,
 )
 from src.voice_agent.tools import PlaceToolsService
+from tests.test_voice_agent.agent_patches import patch_agent_publish
 
 
 class _CancellationService:
@@ -171,7 +172,7 @@ async def test_parent_agent_seeds_complete_first_booking_turn_before_task_handof
         published.append(userdata.booking_draft.public_state())
         return True
 
-    monkeypatch.setattr("src.voice_agent.agent.publish_booking_state", capture_state)
+    patch_agent_publish(monkeypatch, capture_state)
     agent = AloSMAgent(session_data=userdata)
     agent._activity = SimpleNamespace(session=session)  # type: ignore[assignment]
 
@@ -315,7 +316,7 @@ async def test_cancel_booking_uses_llm_decision_before_backend_call(
     backend = _CancellationService()
     agent = AloSMAgent(session_data=userdata, bookings=booking_module.BookingToolsService(backend))
     agent._activity = SimpleNamespace(session=SimpleNamespace(userdata=userdata))  # type: ignore[assignment]
-    monkeypatch.setattr("src.voice_agent.agent.publish_booking_state", _noop_publish)
+    patch_agent_publish(monkeypatch, _noop_publish)
 
     await agent.on_user_turn_completed(
         llm.ChatContext.empty(),
@@ -384,7 +385,7 @@ async def test_post_booking_tools_persist_driver_request_tracking_and_rating(
     userdata.post_booking_support = booking_module.PostBookingSupportState.for_booking(booking)
     agent = AloSMAgent(session_data=userdata)
     agent._activity = SimpleNamespace(session=SimpleNamespace(userdata=userdata))  # type: ignore[assignment]
-    monkeypatch.setattr("src.voice_agent.agent.publish_booking_state", _noop_publish)
+    patch_agent_publish(monkeypatch, _noop_publish)
 
     sent = await agent.send_driver_request("  Gọi cho tôi khi tới. ")
     tracked = await agent.track_booking(3)
