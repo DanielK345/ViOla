@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
@@ -55,6 +56,7 @@ class AloSMSessionData(BaseModel):
     #: Engine state when ``BOOKING_CORE`` is shadow/core; None under ``legacy``.
     core_state: dict[str, object] | None = None
 
+    _core_republisher: Callable[[], Awaitable[None]] | None = PrivateAttr(default=None)
     _transcript_rewrite_lock: asyncio.Lock = PrivateAttr(default_factory=asyncio.Lock)
     _transcript_rewrite_tasks: dict[str, asyncio.Task[object]] = PrivateAttr(default_factory=dict)
 
@@ -132,6 +134,14 @@ class AloSMSessionData(BaseModel):
             retryable=retryable,
             fallback_action=fallback_action,
         )
+
+    def set_core_republisher(self, republish: Callable[[], Awaitable[None]] | None) -> None:
+        """Register the core sink's ``republish`` so non-turn events can refresh snapshot v2."""
+        self._core_republisher = republish
+
+    async def republish_core_state(self) -> None:
+        if self._core_republisher is not None:
+            await self._core_republisher()
 
     def clear_failure(self) -> None:
         self.last_failure = None

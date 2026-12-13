@@ -61,6 +61,7 @@ def make_core_factory(*, mode: str, state_store: VoiceStateStore) -> CoreFactory
                 export_state=lambda: runtime_ref[0].export_state(),
                 publish_legacy=lambda: publish_booking_state(agent.session),
             )
+            userdata.set_core_republisher(sink.republish)
         runtime = CoreRuntime(
             mode="core" if mode == "core" else "shadow",
             call_id=userdata.call_id,

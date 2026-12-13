@@ -349,6 +349,62 @@ async def test_the_core_sink_speaks_publishes_both_topics_and_keeps_the_legacy_d
     assert userdata.post_booking_support is not None
 
 
+async def test_a_provider_failure_reaches_the_widget_on_snapshot_v2_and_clears_with_the_next_turn() -> None:
+    import json
+
+    from src.voice_agent.booking_core.sink import LiveKitSink
+
+    session, store = _FakeSession(), _Store()
+    userdata = AloSMSessionData(app_session_id="s", call_id="CA-1", user_id="u", participant_identity="p")
+    holder: list[CoreRuntime] = []
+    sink = LiveKitSink(
+        session=session,  # type: ignore[arg-type]
+        userdata=userdata,
+        state_store=store,  # type: ignore[arg-type]
+        export_state=lambda: holder[0].export_state(),
+    )
+    userdata.set_core_republisher(sink.republish)
+    gw, *_ = _gateway()
+    runtime = CoreRuntime(
+        mode="core",
+        call_id="CA-1",
+        user_id="u",
+        display_name="Khách",
+        phone_masked=None,
+        tools=EngineTools(
+            geocoder=FakeGeocoder(),  # type: ignore[arg-type]
+            router=FakeRouter(8_460),  # type: ignore[arg-type]
+            create_booking=gw.create_booking,
+            request_handoff=gw.request_handoff,
+            on_quote=gw.on_quote,
+            alias=lambda q: None,
+        ),
+        sink=sink,
+        now_ms=lambda: FIXED_NOW_MS,
+    )
+    holder.append(runtime)
+
+    # Nothing has been published yet, so a failure has no v2 snapshot to ride on and must not crash.
+    await userdata.republish_core_state()
+    assert session.room.published == []
+
+    await runtime.machine.submit_utterance("Đặt xe từ Hồ Gươm đến Times City")
+    published = len(session.room.published)
+    assert json.loads(session.room.published[-1][1])["failure"] is None
+
+    userdata.record_failure("STT_UNAVAILABLE", "Không nghe được giọng nói", fallback_action="repeat_or_text")
+    await userdata.republish_core_state()
+
+    assert len(session.room.published) == published + 1
+    topic, payload = session.room.published[-1]
+    assert topic == "alosm.booking_state.v2"
+    assert json.loads(payload)["failure"]["code"] == "STT_UNAVAILABLE"
+
+    userdata.clear_failure()
+    await runtime.machine.submit_utterance("Xe 4 chỗ")
+    assert json.loads(session.room.published[-1][1])["failure"] is None
+
+
 async def test_an_unresolved_address_is_shown_to_the_widget_as_a_clarification() -> None:
     from src.voice_agent.booking_core.legacy_projection import project_call_onto_draft
 

@@ -65,6 +65,7 @@ def register_operator_takeover(
             )
             await state_store.save(session.userdata)
             await publish_booking_state(session)
+            await session.userdata.republish_core_state()
             session.interrupt()
             session.input.set_audio_enabled(False)
             session.output.set_audio_enabled(False)

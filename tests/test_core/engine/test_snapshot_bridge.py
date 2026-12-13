@@ -86,3 +86,30 @@ async def test_the_quote_fingerprint_changes_with_the_amount() -> None:
     assert snapshot.quote.fingerprint == quote_fingerprint(call, call.fare)
     cheaper = call.fare.model_copy(update={"amount": call.fare.amount - 1000})
     assert quote_fingerprint(call, cheaper) != snapshot.quote.fingerprint
+
+
+async def test_an_accepted_or_connected_handoff_record_replaces_the_engines_pending_state() -> None:
+    from src.core.domain.failure import HandoffState, VoiceFailure
+
+    machine, _ = await _machine()
+    await machine.escalate(HandoffReason.CUSTOMER_REQUESTED)
+    pending = snapshot_from_call(machine.snapshot, session_id="s-1", handoff_id="h-1")
+    assert pending.status == "HANDOFF" and pending.handoff is not None and pending.handoff.status == "pending"
+
+    record = HandoffState(handoff_id="h-1", status="connected", reason_code="CUSTOMER_REQUESTED", operator_id="op-1")
+    live = snapshot_from_call(machine.snapshot, session_id="s-1", handoff_id="h-1", handoff=record)
+    assert live.handoff is not None and live.handoff.status == "connected" and live.handoff.operator_id == "op-1"
+
+    failure = VoiceFailure(code="TTS_UNAVAILABLE", message="x", retryable=True, fallback_action="repeat_or_text")
+    failed = snapshot_from_call(machine.snapshot, session_id="s-1", failure=failure)
+    assert failed.failure is not None and failed.failure.code == "TTS_UNAVAILABLE"
+
+
+async def test_a_stale_failed_or_resolved_handoff_record_never_reopens_a_normal_call() -> None:
+    from src.core.domain.failure import HandoffState
+
+    machine, _ = await _machine()
+    for status in ("failed", "resolved", "pending"):
+        stale = HandoffState(handoff_id="h-old", status=status, reason_code="X")  # type: ignore[arg-type]
+        snapshot = snapshot_from_call(machine.snapshot, session_id="s-1", handoff=stale)
+        assert snapshot.handoff is None and snapshot.status == "COLLECTING"

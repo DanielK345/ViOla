@@ -11,7 +11,7 @@ import hashlib
 import hmac
 from datetime import datetime
 
-from src.core.domain.failure import HandoffState
+from src.core.domain.failure import HandoffState, VoiceFailure
 from src.core.domain.quote import BookingResult
 from src.core.domain.schedule import RideSchedule as PublishedSchedule
 from src.core.domain.snapshot import (
@@ -165,12 +165,22 @@ def _handoff(call: CallSnapshot, handoff_id: str | None) -> HandoffState | None:
     )
 
 
+def _published_handoff(call: CallSnapshot, handoff_id: str | None, persisted: HandoffState | None) -> HandoffState | None:
+    """The persisted record wins while a human is involved; a stale one never reopens a finished call."""
+    derived = _handoff(call, handoff_id)
+    if persisted is not None and (derived is not None or persisted.status in ("accepted", "connected")):
+        return persisted
+    return derived
+
+
 def snapshot_from_call(
     call: CallSnapshot,
     *,
     session_id: str,
     booking: Booking | None = None,
     handoff_id: str | None = None,
+    handoff: HandoffState | None = None,
+    failure: VoiceFailure | None = None,
     recovered: bool = False,
 ) -> BookingSnapshotV2:
     selected_vehicle: VehicleType | None = (
@@ -196,7 +206,9 @@ def snapshot_from_call(
         vehicle=vehicle_slot(selected_vehicle),
         quote=_quote(call),
         booking=published_booking,
-        handoff=_handoff(call, handoff_id),
+        # A persisted record (operator accepted or connected) is newer than the engine's own HANDOFF_PENDING.
+        handoff=_published_handoff(call, handoff_id, handoff),
+        failure=failure,
         next_required_field=_next_required(call),
         recovered=recovered,
     )

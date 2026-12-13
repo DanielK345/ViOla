@@ -66,6 +66,7 @@ def register_provider_failure_sync(
             except Exception:
                 logger.exception("failed to persist LiveKit provider failure")
             await publish_booking_state(session)
+            await session.userdata.republish_core_state()
 
     @session.on("error")
     def on_error(event: ErrorEvent) -> None:

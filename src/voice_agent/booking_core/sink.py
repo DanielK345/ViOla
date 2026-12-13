@@ -66,6 +66,11 @@ class LiveKitSink(RecordingSink):
             if self._publish_legacy is not None:
                 await self._publish_legacy()
 
+    async def republish(self) -> None:
+        """Publish the last snapshot again, e.g. after a provider failure changed ``last_failure``."""
+        if self.snapshot is not None:
+            await self._publish(self.snapshot)
+
     def _booking_result(self) -> BookingResult | None:
         booking = self.booking
         if booking is None:
@@ -84,6 +89,8 @@ class LiveKitSink(RecordingSink):
             session_id=self._userdata.app_session_id,
             booking=self.booking,
             handoff_id=self.handoff.id if self.handoff else None,
+            handoff=self._userdata.handoff,
+            failure=self._userdata.last_failure,
             recovered=self._userdata.recovered,
         ).model_dump_json()
         try:
