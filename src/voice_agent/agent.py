@@ -122,6 +122,9 @@ class AloSMAgent(CoreTurnMixin, HandoffToolsMixin, CancelToolsMixin, PostBooking
                     existing_booking.estimated_fare,
                     existing_booking.currency,
                 )
+        if self._core_drives():
+            # The conversation engine owns the booking; a second collector here would fork the state.
+            return "Hệ thống đang tự thu thập thông tin đặt xe. Hãy hỏi khách điểm đón và điểm đến."
         # LiveKit recommends carrying conversation history into a task while
         # excluding the parent instructions, so the focused task prompt remains
         # small and authoritative.

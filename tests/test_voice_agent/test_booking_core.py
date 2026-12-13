@@ -264,3 +264,111 @@ async def test_core_agent_consumes_booking_turns_and_hands_back_what_it_cannot_h
     agent = _Agent(lambda _: runtime)
     assert agent._core_drives()
     assert await agent.run_core_turn("Đặt xe từ Hồ Gươm đến Times City", 0.95) is True
+
+
+class _Room:
+    def __init__(self) -> None:
+        self.published: list[tuple[str, str]] = []
+
+        class _Local:
+            async def publish_data(_, payload: str, *, reliable: bool, topic: str) -> None:  # noqa: N805
+                self.published.append((topic, payload))
+
+        self.local_participant = _Local()
+
+
+class _FakeSession:
+    def __init__(self) -> None:
+        self.room = _Room()
+        self.room_io = SimpleNamespace(room=self.room)
+        self.said: list[str] = []
+
+    def say(self, text: str, **_: Any) -> None:
+        self.said.append(text)
+
+
+class _Store:
+    def __init__(self) -> None:
+        self.saved = 0
+
+    async def save(self, userdata: Any) -> None:
+        self.saved += 1
+
+
+async def test_the_core_sink_speaks_publishes_both_topics_and_keeps_the_legacy_draft_in_step() -> None:
+    from src.voice_agent.booking_core.sink import LiveKitSink
+
+    session, store = _FakeSession(), _Store()
+    userdata = AloSMSessionData(app_session_id="s", call_id="CA-1", user_id="u", participant_identity="p")
+    legacy_published: list[int] = []
+
+    async def publish_legacy() -> None:
+        legacy_published.append(userdata.booking_draft.revision)
+
+    holder: list[CoreRuntime] = []
+    sink = LiveKitSink(
+        session=session,  # type: ignore[arg-type]
+        userdata=userdata,
+        state_store=store,  # type: ignore[arg-type]
+        export_state=lambda: holder[0].export_state(),
+        publish_legacy=publish_legacy,
+    )
+    gw, *_ = _gateway()
+    runtime = CoreRuntime(
+        mode="core",
+        call_id="CA-1",
+        user_id="u",
+        display_name="Khách",
+        phone_masked=None,
+        tools=EngineTools(
+            geocoder=FakeGeocoder(),  # type: ignore[arg-type]
+            router=FakeRouter(8_460),  # type: ignore[arg-type]
+            create_booking=gw.create_booking,
+            request_handoff=gw.request_handoff,
+            on_quote=gw.on_quote,
+            alias=lambda q: None,
+        ),
+        sink=sink,
+        now_ms=lambda: FIXED_NOW_MS,
+    )
+    holder.append(runtime)
+    await _until_quoted(runtime)
+
+    draft = userdata.booking_draft
+    assert draft.pickup is not None and draft.destination is not None and draft.vehicle_type == "CAR_4"
+    assert draft.quote is not None and draft.confirmation_status == "awaiting"
+    public = draft.public_state()
+    assert public["all_required_slots_resolved"] is True and public["slot_statuses"]["pickup"] == "resolved"
+
+    topics = {topic for topic, _ in session.room.published}
+    assert topics == {"alosm.booking_state.v2"} and session.said and legacy_published
+    assert store.saved > 0 and userdata.core_state is not None
+
+    await runtime.machine.submit_utterance("Xác nhận.")
+    assert userdata.booking_draft.booking is not None and userdata.booking_draft.confirmation_status == "confirmed"
+    assert userdata.post_booking_support is not None
+
+
+async def test_an_unresolved_address_is_shown_to_the_widget_as_a_clarification() -> None:
+    from src.voice_agent.booking_core.legacy_projection import project_call_onto_draft
+
+    runtime = _runtime()
+    await runtime.start()
+    await runtime.machine.submit_utterance("Đặt xe từ Hồ Gươm đến Times City")
+    draft = BookingDraft()
+    project_call_onto_draft(draft, runtime.snapshot, None)
+    assert draft.pickup is not None and draft.pickup_query
+    assert draft.slot_statuses()["vehicle_type"] == "missing"
+
+
+async def test_start_booking_defers_to_the_engine_when_it_drives() -> None:
+    from src.voice_agent.agent import AloSMAgent
+
+    runtime = _runtime()
+    agent = AloSMAgent(
+        session_data=AloSMSessionData(app_session_id="s", call_id="c", user_id="u", participant_identity="p"),
+        core_factory=lambda _: runtime,
+    )
+    assert agent._core_drives()
+    reply = await agent.start_booking._func(agent)  # type: ignore[attr-defined]
+    assert "điểm đón" in reply

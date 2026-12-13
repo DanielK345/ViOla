@@ -15,6 +15,7 @@ from src.voice_agent.booking_core.runtime import CoreRuntime
 from src.voice_agent.booking_core.sink import LiveKitSink, RecordingSink
 from src.voice_agent.persistence import VoiceStateStore
 from src.voice_agent.session_data import AloSMSessionData
+from src.voice_agent.state_sync import publish_booking_state
 
 CoreFactory = Callable[[Any], CoreRuntime | None]
 
@@ -57,6 +58,7 @@ def make_core_factory(*, mode: str, state_store: VoiceStateStore) -> CoreFactory
                 userdata=userdata,
                 state_store=state_store,
                 export_state=lambda: runtime_ref[0].export_state(),
+                publish_legacy=lambda: publish_booking_state(agent.session),
             )
         runtime = CoreRuntime(
             mode="core" if mode == "core" else "shadow",

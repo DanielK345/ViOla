@@ -29,7 +29,7 @@ class LiveKitVoiceSettings(BaseSettings):
     #   shadow - the engine also reads every turn and only logs where it differs; it never
     #            speaks, publishes or books
     #   core   - the engine drives the call
-    booking_core: Literal["legacy", "shadow", "core"] = "legacy"
+    booking_core: Literal["legacy", "shadow", "core"] = "core"
 
     # Default to LiveKit Inference so the voice worker does not require a
     # separate ElevenLabs account/API key. Deepgram Nova-3's multilingual mode

@@ -165,33 +165,38 @@ async def alosm_voice_session(ctx: JobContext) -> None:
     room_connect_duration_ms = await _connect_room_early(ctx)
 
     settings = get_livekit_voice_settings()
-    transcript_rewriter = build_transcript_rewriter(settings)
-    if transcript_rewriter is None:
-        rewrite_uses_openrouter = bool(
-            settings.voice_transcript_rewrite_base_url
-            and "openrouter.ai" in settings.voice_transcript_rewrite_base_url.casefold()
-        )
-        rewrite_key_configured = bool(
-            (
-                settings.openrouter_api_key.get_secret_value()
-                if rewrite_uses_openrouter
-                else settings.openai_api_key.get_secret_value()
-            ).strip()
-        )
-        logger.warning(
-            "Voice transcript rewrite unavailable enabled=%s key_configured=%s",
-            settings.voice_transcript_rewrite_enabled,
-            rewrite_key_configured,
-        )
+    transcript_rewriter = None
+    if settings.booking_core == "core":
+        # The engine reads each turn itself; an LLM rewrite of the transcript is off the main path.
+        logger.info("Voice transcript rewrite skipped: BOOKING_CORE=core")
     else:
-        logger.info(
-            "Voice transcript rewrite ready model=%s reasoning=%s timeout_seconds=%.2f context_pairs=%d",
-            transcript_rewriter.model,
-            transcript_rewriter.reasoning_effort,
-            transcript_rewriter.timeout_seconds,
-            transcript_rewriter.context_window_turns,
-        )
-        ctx.add_shutdown_callback(transcript_rewriter.client.close)
+        transcript_rewriter = build_transcript_rewriter(settings)
+        if transcript_rewriter is None:
+            rewrite_uses_openrouter = bool(
+                settings.voice_transcript_rewrite_base_url
+                and "openrouter.ai" in settings.voice_transcript_rewrite_base_url.casefold()
+            )
+            rewrite_key_configured = bool(
+                (
+                    settings.openrouter_api_key.get_secret_value()
+                    if rewrite_uses_openrouter
+                    else settings.openai_api_key.get_secret_value()
+                ).strip()
+            )
+            logger.warning(
+                "Voice transcript rewrite unavailable enabled=%s key_configured=%s",
+                settings.voice_transcript_rewrite_enabled,
+                rewrite_key_configured,
+            )
+        else:
+            logger.info(
+                "Voice transcript rewrite ready model=%s reasoning=%s timeout_seconds=%.2f context_pairs=%d",
+                transcript_rewriter.model,
+                transcript_rewriter.reasoning_effort,
+                transcript_rewriter.timeout_seconds,
+                transcript_rewriter.context_window_turns,
+            )
+            ctx.add_shutdown_callback(transcript_rewriter.client.close)
     userdata = build_session_data(ctx, settings)
     from src.backend.observability.langfuse_client import (
         activate_langfuse_context,

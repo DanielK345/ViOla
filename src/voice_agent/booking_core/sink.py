@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from livekit.agents import AgentSession
 
@@ -11,6 +11,7 @@ from src.core.domain.quote import BookingResult
 from src.core.domain.support import PostBookingSupportState
 from src.core.engine.domain import Booking, CallSnapshot, QueueEntry, TranscriptEntry
 from src.core.engine.snapshot_bridge import snapshot_from_call
+from src.voice_agent.booking_core.legacy_projection import project_call_onto_draft
 from src.voice_agent.persistence import VoiceStateConflictError, VoiceStateStore
 from src.voice_agent.session_data import AloSMSessionData
 
@@ -55,12 +56,14 @@ class LiveKitSink(RecordingSink):
         userdata: AloSMSessionData,
         state_store: VoiceStateStore,
         export_state: Callable[[], dict[str, object]],
+        publish_legacy: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         super().__init__()
         self._session = session
         self._userdata = userdata
         self._state_store = state_store
         self._export_state = export_state
+        self._publish_legacy = publish_legacy
 
     async def speak(self, text: str, *, filler: bool = False) -> None:
         await super().speak(text, filler=filler)
@@ -69,21 +72,36 @@ class LiveKitSink(RecordingSink):
 
     async def state_changed(self, snapshot: CallSnapshot) -> None:
         await super().state_changed(snapshot)
+        project_call_onto_draft(self._userdata.booking_draft, snapshot, self._booking_result())
         await self._persist()
         await self._publish(snapshot)
+        if self._publish_legacy is not None:
+            await self._publish_legacy()
 
     async def booked(self, booking: Booking) -> None:
         await super().booked(booking)
-        result = BookingResult(
+        result = self._booking_result()
+        assert result is not None
+        # The post-booking tools (status, cancel, driver request) read the legacy draft.
+        self._userdata.booking_draft.booking = result
+        self._userdata.post_booking_support = PostBookingSupportState.for_booking(result)
+        if self.snapshot is not None:
+            # The booking lands after the last state change, so re-project to show it as confirmed.
+            project_call_onto_draft(self._userdata.booking_draft, self.snapshot, result)
+            if self._publish_legacy is not None:
+                await self._publish_legacy()
+
+    def _booking_result(self) -> BookingResult | None:
+        booking = self.booking
+        if booking is None:
+            return None
+        return BookingResult(
             booking_id=booking.id,
             status=booking.status.value,
             estimated_fare=booking.fare.amount,
             currency=booking.fare.currency,
             eta_minutes=booking.fare.eta_minutes,
         )
-        # The post-booking tools (status, cancel, driver request) read the legacy draft.
-        self._userdata.booking_draft.booking = result
-        self._userdata.post_booking_support = PostBookingSupportState.for_booking(result)
 
     async def _publish(self, snapshot: CallSnapshot) -> None:
         payload = snapshot_from_call(
