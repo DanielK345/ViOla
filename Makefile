@@ -1,4 +1,4 @@
-.PHONY: run livekit-backend livekit-worker livekit-frontend seed-demo-operator test test-coverage frontend-check ci-check lint compile migration-check module-length format typecheck check clean
+.PHONY: run livekit-backend livekit-worker livekit-frontend seed-demo-operator test test-coverage frontend-check ci-check lint compile migration-check module-length contracts format typecheck check clean
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -42,6 +42,10 @@ migration-check:
 # scripts/module_length_allowlist.txt. CI runs this non-blocking until Phase 2.
 module-length:
 	uv run --python 3.12 python scripts/check_module_length.py --strict
+
+# Regenerate contracts/*.schema.json after changing snapshot or command models.
+contracts:
+	uv run --python 3.12 python scripts/export_contract_schemas.py
 
 format:
 	ruff format src/ tests/

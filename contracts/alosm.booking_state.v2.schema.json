@@ -1,0 +1,613 @@
+{
+  "$defs": {
+    "AddressSlot": {
+      "additionalProperties": false,
+      "description": "One end of the trip. ``confirmed`` means the customer picked a candidate.",
+      "properties": {
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/PlaceCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "confirmed": {
+          "default": false,
+          "title": "Confirmed",
+          "type": "boolean"
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw"
+        },
+        "selected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaceCandidate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "AddressSlot",
+      "type": "object"
+    },
+    "BookingResult": {
+      "additionalProperties": false,
+      "properties": {
+        "booking_id": {
+          "title": "Booking Id",
+          "type": "string"
+        },
+        "currency": {
+          "default": "VND",
+          "title": "Currency",
+          "type": "string"
+        },
+        "estimated_fare": {
+          "minimum": 0,
+          "title": "Estimated Fare",
+          "type": "integer"
+        },
+        "eta_minutes": {
+          "minimum": 0,
+          "title": "Eta Minutes",
+          "type": "integer"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "booking_id",
+        "status",
+        "estimated_fare",
+        "eta_minutes"
+      ],
+      "title": "BookingResult",
+      "type": "object"
+    },
+    "HandoffState": {
+      "additionalProperties": false,
+      "properties": {
+        "handoff_id": {
+          "title": "Handoff Id",
+          "type": "string"
+        },
+        "operator_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator Id"
+        },
+        "reason_code": {
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "room_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Room Name"
+        },
+        "status": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "accepted",
+            "connected",
+            "resolved",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "handoff_id",
+        "reason_code"
+      ],
+      "title": "HandoffState",
+      "type": "object"
+    },
+    "PlaceCandidate": {
+      "properties": {
+        "address": {
+          "title": "Address",
+          "type": "string"
+        },
+        "city": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "City"
+        },
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "place_id": {
+          "title": "Place Id",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "place_id",
+        "display_name",
+        "address",
+        "provider"
+      ],
+      "title": "PlaceCandidate",
+      "type": "object"
+    },
+    "PostBookingSupportState": {
+      "additionalProperties": false,
+      "description": "Durable, user-safe state for assistance after a booking is created.",
+      "properties": {
+        "booking_id": {
+          "title": "Booking Id",
+          "type": "string"
+        },
+        "distance_to_pickup_km": {
+          "minimum": 0,
+          "title": "Distance To Pickup Km",
+          "type": "number"
+        },
+        "driver_request_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Driver Request Count",
+          "type": "integer"
+        },
+        "elapsed_minutes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Elapsed Minutes",
+          "type": "integer"
+        },
+        "eta_minutes": {
+          "minimum": 0,
+          "title": "Eta Minutes",
+          "type": "integer"
+        },
+        "last_driver_request": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Driver Request"
+        },
+        "stage": {
+          "default": "menu",
+          "enum": [
+            "menu",
+            "driver_request_sent",
+            "tracking",
+            "rating_requested",
+            "restart_requested"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "booking_id",
+        "eta_minutes",
+        "distance_to_pickup_km"
+      ],
+      "title": "PostBookingSupportState",
+      "type": "object"
+    },
+    "QuoteView": {
+      "additionalProperties": false,
+      "description": "Fare shown to the customer. ``fingerprint`` binds a confirmation to this exact quote.",
+      "properties": {
+        "amount": {
+          "minimum": 0,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "distance_km": {
+          "minimum": 0,
+          "title": "Distance Km",
+          "type": "number"
+        },
+        "estimated": {
+          "title": "Estimated",
+          "type": "boolean"
+        },
+        "eta_minutes": {
+          "minimum": 0,
+          "title": "Eta Minutes",
+          "type": "integer"
+        },
+        "expires_at": {
+          "title": "Expires At",
+          "type": "string"
+        },
+        "fingerprint": {
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "quote_id": {
+          "title": "Quote Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_id",
+        "amount",
+        "currency",
+        "distance_km",
+        "eta_minutes",
+        "fingerprint",
+        "expires_at",
+        "estimated"
+      ],
+      "title": "QuoteView",
+      "type": "object"
+    },
+    "RideSchedule": {
+      "additionalProperties": false,
+      "description": "Either \"pick me up now\" or a concrete, timezone-aware pickup instant.",
+      "properties": {
+        "kind": {
+          "default": "now",
+          "enum": [
+            "now",
+            "scheduled"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "pickup_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pickup At"
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw"
+        },
+        "timezone": {
+          "default": "Asia/Ho_Chi_Minh",
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "title": "RideSchedule",
+      "type": "object"
+    },
+    "VehicleOption": {
+      "additionalProperties": false,
+      "properties": {
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "subtitle": {
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "value": {
+          "enum": [
+            "MOTORBIKE",
+            "CAR_4",
+            "CAR_7",
+            "LUXURY"
+          ],
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "display_name",
+        "subtitle"
+      ],
+      "title": "VehicleOption",
+      "type": "object"
+    },
+    "VehicleSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "options": {
+          "items": {
+            "$ref": "#/$defs/VehicleOption"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Query"
+        },
+        "selected": {
+          "anyOf": [
+            {
+              "enum": [
+                "MOTORBIKE",
+                "CAR_4",
+                "CAR_7",
+                "LUXURY"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selected"
+        }
+      },
+      "title": "VehicleSlot",
+      "type": "object"
+    },
+    "VoiceFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "ASR_LOW_CONFIDENCE",
+            "STT_UNAVAILABLE",
+            "LLM_UNAVAILABLE",
+            "TTS_UNAVAILABLE",
+            "PLACE_NOT_FOUND",
+            "QUOTE_UNAVAILABLE",
+            "BOOKING_RESULT_UNKNOWN",
+            "SESSION_RECOVERY_FAILED",
+            "STATE_CONFLICT",
+            "HANDOFF_REQUIRED"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "fallback_action": {
+          "default": "retry",
+          "enum": [
+            "repeat_or_text",
+            "retry",
+            "handoff",
+            "none"
+          ],
+          "title": "Fallback Action",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": true,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "VoiceFailure",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "booking": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BookingResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "cancellation_confirmation_pending": {
+      "default": false,
+      "title": "Cancellation Confirmation Pending",
+      "type": "boolean"
+    },
+    "dropoff": {
+      "$ref": "#/$defs/AddressSlot"
+    },
+    "failure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VoiceFailure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "handoff": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HandoffState"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "intent": {
+      "default": "UNKNOWN",
+      "enum": [
+        "BOOK_RIDE",
+        "FARE_ESTIMATE",
+        "TRIP_STATUS",
+        "UNKNOWN"
+      ],
+      "title": "Intent",
+      "type": "string"
+    },
+    "next_required_field": {
+      "anyOf": [
+        {
+          "enum": [
+            "pickup",
+            "destination",
+            "vehicle_type"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next Required Field"
+    },
+    "pickup": {
+      "$ref": "#/$defs/AddressSlot"
+    },
+    "quote": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QuoteView"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "recovered": {
+      "default": false,
+      "title": "Recovered",
+      "type": "boolean"
+    },
+    "revision": {
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schedule": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RideSchedule"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "status": {
+      "default": "IDLE",
+      "enum": [
+        "IDLE",
+        "COLLECTING",
+        "QUOTED",
+        "AWAITING_CONFIRMATION",
+        "BOOKED",
+        "HANDOFF",
+        "ENDED"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "support": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PostBookingSupportState"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "vehicle": {
+      "$ref": "#/$defs/VehicleSlot"
+    },
+    "version": {
+      "const": 2,
+      "default": 2,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "session_id",
+    "revision"
+  ],
+  "title": "BookingSnapshotV2",
+  "type": "object"
+}

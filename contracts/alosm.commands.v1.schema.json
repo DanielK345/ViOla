@@ -1,0 +1,288 @@
+{
+  "$defs": {
+    "BookingConfirm": {
+      "additionalProperties": false,
+      "description": "The fingerprint binds the confirmation to the quote the customer saw.",
+      "properties": {
+        "method": {
+          "const": "booking.confirm",
+          "default": "booking.confirm",
+          "title": "Method",
+          "type": "string"
+        },
+        "quote_fingerprint": {
+          "minLength": 1,
+          "title": "Quote Fingerprint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote_fingerprint"
+      ],
+      "title": "BookingConfirm",
+      "type": "object"
+    },
+    "HandoffRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "handoff.request",
+          "default": "handoff.request",
+          "title": "Method",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "title": "HandoffRequest",
+      "type": "object"
+    },
+    "ScheduleChoose": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "now",
+            "scheduled"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "method": {
+          "const": "schedule.choose",
+          "default": "schedule.choose",
+          "title": "Method",
+          "type": "string"
+        },
+        "pickup_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pickup At"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ScheduleChoose",
+      "type": "object"
+    },
+    "SessionEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "session.end",
+          "default": "session.end",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "title": "SessionEnd",
+      "type": "object"
+    },
+    "SlotChoose": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "slot.choose",
+          "default": "slot.choose",
+          "title": "Method",
+          "type": "string"
+        },
+        "place_id": {
+          "minLength": 1,
+          "title": "Place Id",
+          "type": "string"
+        },
+        "slot": {
+          "enum": [
+            "pickup",
+            "dropoff"
+          ],
+          "title": "Slot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slot",
+        "place_id"
+      ],
+      "title": "SlotChoose",
+      "type": "object"
+    },
+    "SlotConfirm": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "slot.confirm",
+          "default": "slot.confirm",
+          "title": "Method",
+          "type": "string"
+        },
+        "slot": {
+          "enum": [
+            "pickup",
+            "dropoff"
+          ],
+          "title": "Slot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slot"
+      ],
+      "title": "SlotConfirm",
+      "type": "object"
+    },
+    "SlotReject": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "slot.reject",
+          "default": "slot.reject",
+          "title": "Method",
+          "type": "string"
+        },
+        "slot": {
+          "enum": [
+            "pickup",
+            "dropoff"
+          ],
+          "title": "Slot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slot"
+      ],
+      "title": "SlotReject",
+      "type": "object"
+    },
+    "TextInput": {
+      "additionalProperties": false,
+      "description": "Typed text replaces speech when the mic is blocked or the room is noisy.",
+      "properties": {
+        "method": {
+          "const": "text.input",
+          "default": "text.input",
+          "title": "Method",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TextInput",
+      "type": "object"
+    },
+    "TtsCancel": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "tts.cancel",
+          "default": "tts.cancel",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "title": "TtsCancel",
+      "type": "object"
+    },
+    "VehicleChoose": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "vehicle.choose",
+          "default": "vehicle.choose",
+          "title": "Method",
+          "type": "string"
+        },
+        "vehicle_type": {
+          "enum": [
+            "MOTORBIKE",
+            "CAR_4",
+            "CAR_7",
+            "LUXURY"
+          ],
+          "title": "Vehicle Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "vehicle_type"
+      ],
+      "title": "VehicleChoose",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "booking.confirm": "#/$defs/BookingConfirm",
+      "handoff.request": "#/$defs/HandoffRequest",
+      "schedule.choose": "#/$defs/ScheduleChoose",
+      "session.end": "#/$defs/SessionEnd",
+      "slot.choose": "#/$defs/SlotChoose",
+      "slot.confirm": "#/$defs/SlotConfirm",
+      "slot.reject": "#/$defs/SlotReject",
+      "text.input": "#/$defs/TextInput",
+      "tts.cancel": "#/$defs/TtsCancel",
+      "vehicle.choose": "#/$defs/VehicleChoose"
+    },
+    "propertyName": "method"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TextInput"
+    },
+    {
+      "$ref": "#/$defs/TtsCancel"
+    },
+    {
+      "$ref": "#/$defs/SlotChoose"
+    },
+    {
+      "$ref": "#/$defs/SlotConfirm"
+    },
+    {
+      "$ref": "#/$defs/SlotReject"
+    },
+    {
+      "$ref": "#/$defs/VehicleChoose"
+    },
+    {
+      "$ref": "#/$defs/ScheduleChoose"
+    },
+    {
+      "$ref": "#/$defs/BookingConfirm"
+    },
+    {
+      "$ref": "#/$defs/HandoffRequest"
+    },
+    {
+      "$ref": "#/$defs/SessionEnd"
+    }
+  ]
+}
