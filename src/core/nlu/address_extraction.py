@@ -111,6 +111,13 @@ _TRAILING_PARTICLE = re.compile(
 
 _TRAILING_PUNCTUATION = re.compile(r"[.,!?]+$")
 
+#: "… Hồ Gươm bằng xe bốn chỗ" - the vehicle belongs to the vehicle slot, not the address.
+_TRAILING_VEHICLE = re.compile(r"\s+(?:bằng|với|dùng|đi bằng)\s+(?:xe|ô tô|oto)\b.*$", re.IGNORECASE)
+
+#: Hesitation sounds a speech recogniser transcribes ("đi từ, ừm, VinUni").
+_SPOKEN_FILLER = re.compile(r"(?:^|(?<=[\s,]))(?:ờ|ừm|ừ|ơ|ê|hmm|ờm)(?=[\s,.]|$)[,.]?", re.IGNORECASE)
+_COMMA_AFTER_LEAD = re.compile(r"\b(từ|đến|tới|về)\s*,\s*", re.IGNORECASE)
+
 
 def _is_pointer(word: str) -> bool:
     return word.lower().strip(".,!?:;") in _LEAD_WORDS
@@ -134,8 +141,17 @@ def address_or_none(value: str) -> str | None:
     return " ".join(words)
 
 
+def _clean_spoken(utterance: str) -> str:
+    """Whitespace, hesitation sounds and the comma a pause leaves after "từ"."""
+    text = _SPOKEN_FILLER.sub(" ", utterance)
+    text = _COMMA_AFTER_LEAD.sub(r"\1 ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _trim_tail(value: str) -> str:
-    result = _TRAILING_PUNCTUATION.sub("", value.strip())
+    # A semicolon ends the address; what follows ("; đặt giúp tôi") is another request.
+    result = _TRAILING_PUNCTUATION.sub("", value.split(";")[0].strip())
+    result = _TRAILING_VEHICLE.sub("", result).strip()
     while True:
         stripped = _TRAILING_PARTICLE.sub("", result).strip()
         if stripped == result:
@@ -150,7 +166,7 @@ def extract_addresses(utterance: str) -> ExtractedAddresses:
     focused question instead of guessing (``AGENTS.md``: never invent or
     silently correct an address).
     """
-    cleaned = re.sub(r"\s+", " ", utterance).strip()
+    cleaned = _clean_spoken(utterance)
 
     both = _BOTH.search(cleaned)
     if both:

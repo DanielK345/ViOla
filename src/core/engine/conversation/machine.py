@@ -49,6 +49,7 @@ from src.core.engine.domain import (
 )
 from src.core.engine.guardrails import InjectionScanner, is_out_of_scope
 from src.core.nlu.closing import detect_cancel_ride_request, detect_end_call_request, detect_repeat_request
+from src.core.nlu.confirmation import has_additional_driver_request
 from src.core.nlu.intent import classify_intent, detect_handoff_request, detect_self_introduction_request
 
 from . import prompts
@@ -356,6 +357,10 @@ class ConversationMachine(
             # The fare offer is the final confirmation question. A voice-only
             # customer must be able to accept it without pressing a button.
             if self._snapshot.status is CallStatus.READY_TO_BOOK and reading.affirmation is True:
+                # "Xác nhận, nhưng đón tôi cách đó 2 km" is not a clean yes to the quote.
+                if has_additional_driver_request(trimmed):
+                    await self._say(prompts.CONFIRM_HAS_EXTRA_REQUEST)
+                    return True
                 await self._confirm_booking()
                 return True
 

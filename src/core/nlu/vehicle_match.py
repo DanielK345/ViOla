@@ -60,6 +60,10 @@ def _distinctive_label_words(label: str) -> frozenset[str]:
     )
 
 
+#: "cúp máy" / "gác máy" hang up the call; the "máy" in them must not read as "xe máy".
+_HANG_UP_PHRASE = re.compile(r"\b(?:cup|gac|tat|bam)\s+may\b")
+
+
 def _names(word: str, text: str) -> bool:
     """Whether ``text`` contains ``word`` whole, not as part of a longer one."""
     return re.search(rf"\b{re.escape(word)}\b", text) is not None
@@ -73,7 +77,7 @@ def detect_vehicle(utterance: str, vehicles: Sequence[VehicleOption]) -> str | N
     instead of stopping at the sedan whose whole label it happens to contain.
     Seat count comes last because several cars can share one.
     """
-    text = normalize_query(utterance)
+    text = _HANG_UP_PHRASE.sub(" ", normalize_query(utterance))
 
     for vehicle in vehicles:
         distinctive = _distinctive_label_words(vehicle.label)

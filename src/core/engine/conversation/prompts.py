@@ -307,6 +307,14 @@ def chose_vehicle(label: str) -> str:
     return f"Chọn {label}."
 
 
+#: The customer said yes but also asked for something else in the same breath. The
+#: price they heard was for the ride as quoted, so the extra is not silently dropped.
+CONFIRM_HAS_EXTRA_REQUEST = (
+    "Yêu cầu thêm cho tài xế tôi sẽ nhận sau khi đặt xe xong. "
+    "Bạn chỉ cần nói xác nhận để đặt xe theo thông tin vừa rồi nhé."
+)
+
+
 def booking_created(booking_id: str) -> str:
     return f"Đã tạo chuyến {booking_id}."
 
