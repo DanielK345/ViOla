@@ -1,0 +1,221 @@
+"""Address slots: lookup, confirmation, rejection and candidate choice."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from src.core.engine.conversation import prompts
+from src.core.engine.conversation.contracts import (
+    _AWAITING_SLOT,
+)
+from src.core.engine.conversation.extraction import Extraction
+from src.core.engine.domain import (
+    AddressSlot,
+    CallStatus,
+    HandoffReason,
+    Intent,
+    SlotKind,
+    TranscriptRole,
+    ViolaError,
+    reject_slot,
+)
+from src.core.engine.domain.tools import (
+    SearchAddressInput,
+    SearchAddressOutput,
+)
+from src.core.nlu.address_extraction import address_or_none
+
+logger = logging.getLogger("viola")
+
+
+class SlotsMixin:
+    """Address slots: lookup, confirmation, rejection and candidate choice."""
+
+    async def _lookup(self, raw: str) -> SearchAddressOutput | ViolaError:
+        """The slow half of resolving a slot: network only, no state.
+
+        Separated so two addresses can be looked up at once. Applying the
+        results stays sequential — running the whole of ``_resolve_slot``
+        concurrently would let two coroutines interleave transcript appends and
+        snapshot versions, and the customer would see their turn out of order.
+        """
+        try:
+            return await self._tools.search_address(SearchAddressInput(query=raw))
+        except ViolaError as error:
+            return error
+
+    async def _apply_lookup(self, slot: SlotKind, raw: str, outcome: SearchAddressOutput | ViolaError) -> None:
+        if isinstance(outcome, ViolaError):
+            await self._update(last_error="Dịch vụ tìm địa chỉ không phản hồi.")
+            # Reached only when the map provider *and* its fallback are both
+            # down (``FallbackGeocoder``), so there is nothing left to retry —
+            # but the customer has just read out an address and is owed a
+            # reason before the line changes hands.
+            await self._say(prompts.ADDRESS_LOOKUP_DOWN)
+            await self._escalate(HandoffReason.TOOL_FAILURE)
+            return
+
+        candidates = outcome.candidates
+        # Exactly one candidate is a selection, not a confirmation: the customer
+        # still has to accept the read-back before it can be booked.
+        selected = candidates[0] if len(candidates) == 1 else None
+        await self._set_slot(slot, AddressSlot(raw=raw, candidates=candidates, selected=selected, confirmed=False))
+
+        if candidates:
+            return
+
+        attempts = self._snapshot.clarification_attempts + 1
+        await self._update(clarification_attempts=attempts)
+        if attempts > self._config.max_address_clarifications:
+            await self._escalate(HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED)
+            return
+        await self._say(prompts.address_not_found(raw))
+
+    async def _answer_confirmation(self, reading: Extraction) -> bool:
+        """Applies a yes/no to the slot currently being read back.
+
+        Returns True when the turn was consumed as an answer. A turn that says
+        neither yes nor no falls through to normal handling — the customer may
+        be correcting the address instead of answering.
+        """
+        awaiting = _AWAITING_SLOT.get(self._snapshot.status)
+        if awaiting is None or reading.affirmation is None:
+            return False
+
+        # A correction carries its own address; treat it as a correction rather
+        # than a bare "no", so the customer does not have to say it twice.
+        if reading.affirmation is False and (reading.pickup_text or reading.destination_text):
+            return False
+
+        if reading.affirmation:
+            await self._confirm_slot(awaiting)
+        else:
+            await self._reject_slot(awaiting)
+        return True
+
+    async def _ensure_intent(self, reading: Extraction) -> bool:
+        """Returns False when the turn was escalated instead of classified."""
+        if self._snapshot.intent is not Intent.UNKNOWN:
+            return True
+
+        if (
+            reading.intent is Intent.UNKNOWN or reading.intent_confidence < self._config.intent_confidence_threshold
+        ) and not (reading.pickup_text or reading.destination_text):
+            # Ask again before giving up. Every other uncertainty in this
+            # machine gets a second chance — a low recognition score has
+            # `max_recognition_failures`, an ambiguous address has
+            # `max_address_clarifications` — and an unclear intent had none. A
+            # customer opening with "xin chào" was handed to an operator before
+            # ViOla had asked them anything.
+            attempts = self._snapshot.intent_attempts + 1
+            await self._update(intent_confidence=reading.intent_confidence, intent_attempts=attempts)
+            if attempts > self._config.max_recognition_failures:
+                await self._escalate(HandoffReason.LOW_INTENT_CONFIDENCE)
+                return False
+            await self._say(prompts.ask_intent(attempts - 1))
+            return False
+
+        resolved = Intent.BOOK_RIDE if reading.intent is Intent.UNKNOWN else reading.intent
+        await self._update(intent=resolved, intent_confidence=reading.intent_confidence)
+        return True
+
+    def _pending_lookups(self, utterance: str, reading: Extraction) -> list[tuple[SlotKind, str]]:
+        """Which addresses this turn asks us to look up, in the order they apply."""
+        wanted: list[tuple[SlotKind, str]] = []
+        if reading.pickup_text:
+            wanted.append((SlotKind.PICKUP, reading.pickup_text))
+        elif (
+            not self._snapshot.pickup.raw
+            and self._snapshot.status is CallStatus.COLLECTING_PICKUP
+            and (whole := address_or_none(utterance))
+        ):
+            # Only when the turn names somewhere. Sending the whole utterance
+            # unchecked meant "Ờ, tôi muốn đi từ." went to the geocoder, which
+            # answers a preposition with whatever it can find.
+            wanted.append((SlotKind.PICKUP, whole))
+
+        if reading.destination_text:
+            wanted.append((SlotKind.DESTINATION, reading.destination_text))
+        elif (
+            not self._snapshot.destination.raw
+            and self._snapshot.status is CallStatus.COLLECTING_DESTINATION
+            and (whole := address_or_none(utterance))
+        ):
+            wanted.append((SlotKind.DESTINATION, whole))
+        return wanted
+
+    async def _fill_slots(self, utterance: str, reading: Extraction) -> None:
+        """Resolve whatever addresses this turn named.
+
+        Both lookups leave together. They used to run one after the other, and
+        a measured call spent 6566 ms in the pair — the geocoder answers in
+        about three seconds and we were paying for it twice in series. Applying
+        the answers stays sequential and in order, because that is what touches
+        the snapshot and the transcript.
+        """
+        wanted = self._pending_lookups(utterance, reading)
+        if not wanted:
+            return
+
+        # Published before the lookups so the screen shows what was heard while
+        # the geocoder is still working.
+        for slot, raw in wanted:
+            await self._set_slot(slot, AddressSlot(raw=raw))
+
+        outcomes = await self._say_if_slow(asyncio.gather(*(self._lookup(raw) for _, raw in wanted)))
+
+        for (slot, raw), outcome in zip(wanted, outcomes, strict=True):
+            await self._apply_lookup(slot, raw, outcome)
+            # A failed pickup hands the call over; the destination that came
+            # with it is no longer ours to answer.
+            if self._handed_off:
+                return
+
+    async def choose_candidate(self, slot: SlotKind, candidate_id: str) -> bool:
+        async with self._lock:
+            if not self._accepting_commands:
+                return False
+            current = self._slot(slot)
+            selected = next((c for c in current.candidates if c.id == candidate_id), None)
+            if selected is None:
+                # The candidate list moved on; re-asking beats booking the wrong place.
+                return False
+            await self._set_slot(slot, current.model_copy(update={"selected": selected, "confirmed": False}))
+            await self._append(TranscriptRole.CUSTOMER, prompts.chose_candidate(selected.display_address))
+            await self._prompt_next()
+            return True
+
+    async def confirm_slot(self, slot: SlotKind) -> bool:
+        """The only place ``confirmed`` becomes true."""
+        async with self._lock:
+            if not self._accepting_commands:
+                return False
+            return await self._confirm_slot(slot)
+
+    async def _confirm_slot(self, slot: SlotKind, *, echo: bool = True) -> bool:
+        current = self._slot(slot)
+        if current.selected is None:
+            # Nothing has been read back yet, so there is nothing the customer
+            # could have agreed to.
+            return False
+        await self._set_slot(slot, current.model_copy(update={"confirmed": True}))
+        if echo:
+            await self._append(TranscriptRole.CUSTOMER, prompts.CONFIRMED_SHORT)
+        await self._prompt_next()
+        return True
+
+    async def reject_slot(self, slot: SlotKind) -> bool:
+        """Rejection clears the selection and the confirmation, then re-asks."""
+        async with self._lock:
+            if not self._accepting_commands:
+                return False
+            return await self._reject_slot(slot)
+
+    async def _reject_slot(self, slot: SlotKind, *, echo: bool = True) -> bool:
+        cleared = reject_slot(self._slot(slot))
+        await self._set_slot(slot, cleared.model_copy(update={"raw": None, "candidates": []}))
+        if echo:
+            await self._append(TranscriptRole.CUSTOMER, prompts.REJECTED_SHORT)
+        await self._prompt_next()
+        return True
