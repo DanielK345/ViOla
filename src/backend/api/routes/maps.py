@@ -19,13 +19,17 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from src.backend.api.routes.sessions import _require_session_access
+from src.backend.config import get_settings
 from src.backend.maps.contracts import (
     MapsDomainError,
     OutOfServiceAreaError,
     PlaceNotFoundError,
     RouteNotFoundError,
 )
+from src.backend.maps.providers.factory import get_routing_provider
+from src.backend.maps.service_area import ServiceAreaChecker
 from src.backend.services.maps_service import MapsService
+from src.backend.services.route_preview_service import Point, RoutePreviewError, RoutePreviewService
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +38,21 @@ route_router = APIRouter(prefix="/routes", tags=["maps"])
 
 # Lazy singleton — instantiated on first request
 _maps_service: MapsService | None = None
+_route_preview: RoutePreviewService | None = None
+
+
+def _get_route_preview() -> RoutePreviewService:
+    global _route_preview
+    if _route_preview is None:
+        settings = get_settings()
+        _route_preview = RoutePreviewService(
+            get_routing_provider(settings),
+            ServiceAreaChecker(
+                geojson_path=settings.maps_service_area_path,
+                service_area_id=settings.maps_service_area_id,
+            ),
+        )
+    return _route_preview
 
 
 def _get_maps_service() -> MapsService:
@@ -58,6 +77,17 @@ class PlaceResolveRequest(BaseModel):
     latitude: float = 0.0
     longitude: float = 0.0
     types: list[str] = Field(default_factory=list)
+
+
+class LatLngIn(BaseModel):
+    lat: float
+    lng: float
+
+
+class RoutePreviewRequest(BaseModel):
+    session_id: str = Field(..., description="Authenticated booking session")
+    pickup: LatLngIn
+    destination: LatLngIn
 
 
 class RouteRequest(BaseModel):
@@ -208,4 +238,23 @@ async def create_route(
                 "error": exc.code,
                 "message": exc.message,
             },
+        ) from exc
+
+
+@route_router.post("/preview")
+async def preview_route(
+    request: RoutePreviewRequest,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Geometry for drawing the trip on the map. Carries no fare and persists nothing."""
+    await _require_session_access(request.session_id, authorization)
+    try:
+        return await _get_route_preview().preview(
+            Point(request.pickup.lat, request.pickup.lng),
+            Point(request.destination.lat, request.destination.lng),
+        )
+    except RoutePreviewError as exc:
+        raise HTTPException(
+            status_code=exc.status,
+            detail={"error": exc.code, "message": exc.message},
         ) from exc
