@@ -9,7 +9,7 @@ import type { AddressSlot, CallSnapshot, SlotKind } from './types'
  * This is a UI mirror of the server guard, not an authorization decision. It
  * exists so the client cannot even offer the action in an unsafe state, and
  * so the customer can read *why* the button is disabled. The authority is
- * `src/viola_domain/booking_guard.py`, which re-checks every
+ * the server's booking guard, which re-checks every
  * precondition and owns the idempotency key and the rejection rule.
  */
 

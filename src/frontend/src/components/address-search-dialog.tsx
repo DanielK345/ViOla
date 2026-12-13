@@ -120,7 +120,7 @@ export function AddressSearchDialog({
             <div>
               <h3 className="text-[1.05rem] font-extrabold text-[#08383a]">{title}</h3>
               <p className="text-[0.76rem] text-[#456669]">
-                ViOla vẫn sẽ đọc lại và hỏi xác nhận trước khi đặt xe
+                AloSM vẫn sẽ đọc lại và hỏi xác nhận trước khi đặt xe
               </p>
             </div>
           </div>
@@ -157,7 +157,7 @@ export function AddressSearchDialog({
           </div>
 
           <Btn type="submit" variant="primary" className="mt-2.5 w-full py-2.5" disabled={!query.trim()}>
-            <Send size={14} /> Gửi cho ViOla
+            <Send size={14} /> Gửi cho AloSM
           </Btn>
         </form>
 

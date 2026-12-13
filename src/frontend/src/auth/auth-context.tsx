@@ -7,7 +7,7 @@ import { isOfflineMode } from '@/lib/config'
 import { maskPhone } from '@/lib/pii'
 import type { AuthUser } from '@/lib/types'
 
-const STORAGE_KEY = 'viola.session.v1'
+const STORAGE_KEY = 'alosm.session.v1'
 
 /**
  * Where the session is in its lifecycle.

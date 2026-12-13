@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { lookupAddress, normalizeQuery } from './geocoder-data'
 
 /**
- * The shared contract with `src/viola_domain/text.py::normalize_query`.
+ * The shared contract with the server's query normalisation.
  *
  * Both suites read this same file, so the two implementations cannot drift
  * without one of them going red. Regenerate it from the Python side — that is

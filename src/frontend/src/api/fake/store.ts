@@ -9,8 +9,8 @@ import type { Booking, CallLogRecord, QueueEntry } from '@/lib/types'
  * see `maskPhone` at every write site.
  */
 
-const STORAGE_KEY = 'viola.fake-backend.v1'
-const CHANNEL = 'viola.fake-backend'
+const STORAGE_KEY = 'alosm.fake-backend.v1'
+const CHANNEL = 'alosm.fake-backend'
 
 export interface FakeState {
   queue: QueueEntry[]

@@ -5,7 +5,7 @@
  *
  * The pair used to hold its own `useState`. Pressing «Tạm nghỉ» recoloured the
  * button and nothing else — the operator was paused on their own screen while
- * the queue kept routing to them and ViOla kept telling callers a human was
+ * the queue kept routing to them and AloSM kept telling callers a human was
  * coming. The state now belongs to the server (`POST /hitl/shift/status`) and
  * this only renders it.
  *

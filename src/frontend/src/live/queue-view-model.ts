@@ -227,14 +227,14 @@ export function dispatchCallFrom(
     // After a close the seat is released, so the held seat is gone — the row
     // would forget who worked it. The outcome remembers.
     assignedAgent: heldBy ?? operatorTagOf(outcome?.bookedByOperator ?? null),
-    // «ViOla» only when no human ever held this row. Every entry here reached
+    // «AloSM» only when no human ever held this row. Every entry here reached
     // the queue, so that is rare — but a row released back and closed by the
     // agent later would otherwise name an operator who did not finish it.
     handledBy:
       heldBy ??
       operatorTagOf(outcome?.bookedByOperator ?? null) ??
       operatorTagOf(entry.acceptedBy ?? null) ??
-      'ViOla',
+      'AloSM',
     resolutionLabel: entry.resolutionReason
       ? RESOLUTION_REASON_LABEL[entry.resolutionReason]
       : undefined,

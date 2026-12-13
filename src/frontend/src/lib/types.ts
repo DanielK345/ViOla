@@ -347,7 +347,7 @@ export interface CallLogRecord {
   resolutionNote?: string | null
   /**
    * Who closed the call — the operator's display name, or null when the agent
-   * finished it alone. The console renders null as «ViOla» and a name as the
+   * finished it alone. The console renders null as «AloSM» and a name as the
    * seat tag; see `operatorTagOf`.
    */
   handledBy?: string | null
@@ -392,7 +392,7 @@ export interface OperatorPresence {
  * `GET /auth/demo-accounts`. What to type to get in, on a test deployment.
  *
  * Comes from the gateway, never from this bundle. The operator password used
- * to be the literal `viola-demo` in the sign-in panel, which was simply wrong
+ * to be the literal `alosm-demo` in the sign-in panel, which was simply wrong
  * on any deployment that changed `DEMO_OPERATOR_PASSWORD` — and a hint that is
  * wrong is worse than no hint.
  *
@@ -445,7 +445,7 @@ export interface ShiftSummary {
 }
 
 /**
- * The administration view of a person, mirroring `viola_domain.ManagedUser`.
+ * The administration view of a person, mirroring the server's managed-user record.
  *
  * Deliberately narrow. Password hashes never leave persistence, and there is
  * no performance, rating or trip-count field here because there is none in the

@@ -28,7 +28,7 @@ export interface QuickSay {
 const ASK_FOR_HUMAN: QuickSay = { text: 'Cho tôi gặp tổng đài viên', alt: true }
 
 /**
- * Asking ViOla to say the question again.
+ * Asking AloSM to say the question again.
  *
  * Safe for the same reason as the escalation, and only since the gateway
  * learned to answer it: `detect_repeat_request` runs before the extractor
@@ -59,7 +59,7 @@ const ASK_TO_REPEAT: QuickSay = { text: 'Nhắc lại giúp tôi', alt: true }
 export const DECLINE_END_CALL = 'Không'
 
 /**
- * While ViOla is asking for an address, **every** utterance is a candidate
+ * While AloSM is asking for an address, **every** utterance is a candidate
  * address.
  *
  * `_pending_lookups` sends the whole turn to the geocoder in
@@ -165,14 +165,14 @@ export function statusLead(
   snapshot: CallSnapshot,
   { speaking, listening }: { speaking: boolean; listening: boolean },
 ): string {
-  if (snapshot.status === 'CONNECTING') return 'Đang kết nối tới ViOla'
+  if (snapshot.status === 'CONNECTING') return 'Đang kết nối tới AloSM'
   if (snapshot.status === 'HANDOFF_PENDING') return 'Đang chuyển tới tổng đài viên'
   if (snapshot.status === 'HUMAN_ACTIVE') return 'Tổng đài viên đang trực tiếp hỗ trợ'
   if (snapshot.status === 'FAILED') return 'Cuộc gọi đã dừng'
   if (snapshot.status === 'COMPLETED') return 'Cuộc gọi đã hoàn tất'
-  if (speaking) return 'ViOla đang nói'
-  if (snapshot.status === 'EXECUTING_TOOL') return 'ViOla đang xử lý'
-  if (listening) return 'ViOla đang nghe anh/chị'
+  if (speaking) return 'AloSM đang nói'
+  if (snapshot.status === 'EXECUTING_TOOL') return 'AloSM đang xử lý'
+  if (listening) return 'AloSM đang nghe anh/chị'
   return 'Micro đang tắt — bật để nói'
 }
 

@@ -317,11 +317,11 @@ export const DispatcherHistoryView: React.FC<DispatcherHistoryViewProps> = ({
                           </span>
                         </td>
 
-                        {/* Who worked it — «ViOla» when no human ever held it. */}
+                        {/* Who worked it — «AloSM» when no human ever held it. */}
                         <td className="py-3 px-4">
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-extrabold ${
-                              call.handledBy === 'ViOla'
+                              call.handledBy === 'AloSM'
                                 ? 'bg-[#e4f8f8] text-[#186a6a]'
                                 : 'bg-[#f2fbfb] font-mono text-[#08383a]'
                             }`}
@@ -513,7 +513,7 @@ export const DispatcherHistoryView: React.FC<DispatcherHistoryViewProps> = ({
                       <div
                         key={idx}
                         className={`p-2.5 rounded-xl text-xs leading-relaxed ${
-                          line.startsWith('ViOla:')
+                          line.startsWith('AloSM:')
                             ? 'bg-[#e4f8f8] text-[#08383a] font-medium border border-[#a8ecec]'
                             : 'bg-[#f8fdfd] text-[#3d6265] border border-[#e0f0f0]'
                         }`}

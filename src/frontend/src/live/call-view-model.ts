@@ -122,10 +122,9 @@ export function carOptionsFrom(
  * A booking reference a person can read out loud.
  *
  * `Booking.id` is the idempotency key the domain builds — `call_id` plus both
- * geocoder place ids plus the vehicle id (`viola_domain/booking_guard.py:63`).
+ * geocoder place ids plus the vehicle id.
  * Against Goong that is ~250 characters of base64 with no spaces, and
- * `CallSnapshot.tripReference` is set to the same string
- * (`viola_conversation/machine.py:874`). Printed whole it cannot wrap, so it
+ * `CallSnapshot.tripReference` is set to the same string Printed whole it cannot wrap, so it
  * pushed the arrival panel 356px wider than its own frame.
  *
  * The readable part is the first segment: the call id, e.g. `CA-20260823-IW48`.

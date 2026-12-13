@@ -26,7 +26,7 @@ import { test, expect, type Page } from '@playwright/test'
 const CUSTOMER_PHONE = '0912345678'
 const MASKED_PHONE = '0912***678'
 const DEMO_OTP = '123456'
-const OPERATOR_PASSWORD = 'viola-demo'
+const OPERATOR_PASSWORD = 'alosm-demo'
 
 function composerOn(page: Page) {
   return page.getByLabel('Ô nhập câu trả lời')

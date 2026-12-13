@@ -39,7 +39,7 @@ export function EndCallDialog({
   /**
    * True when the customer asked out loud rather than pressing the button.
    *
-   * ViOla has just said this question, so the dialog names where it came from
+   * AloSM has just said this question, so the dialog names where it came from
    * — an unexplained modal appearing mid-sentence reads as a glitch, and the
    * line also tells someone who did not mean it that speaking is enough to
    * answer.
@@ -104,7 +104,7 @@ export function EndCallDialog({
         {askedByVoice && (
           <p className="mt-2.5 flex items-start gap-1.5 rounded-lg bg-[#f2fbfb] px-2.5 py-2 text-[0.78rem] leading-relaxed font-semibold text-[#186a6a]">
             <Mic size={14} className="mt-0.5 flex-none" />
-            ViOla vừa hỏi lại câu này. Anh chị trả lời bằng lời cũng được.
+            AloSM vừa hỏi lại câu này. Anh chị trả lời bằng lời cũng được.
           </p>
         )}
 

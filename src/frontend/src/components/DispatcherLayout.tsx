@@ -75,7 +75,7 @@ interface DispatcherLayoutProps {
   shift: ShiftSummary | null;
   /**
    * «Sẵn sàng» / «Tạm nghỉ». Paused means at the desk and answering nothing,
-   * which is what ViOla checks before it promises a caller a human — so the
+   * which is what AloSM checks before it promises a caller a human — so the
    * button has to reach the server rather than only recolour itself.
    */
   onSetBreak: (onBreak: boolean) => void;
@@ -492,7 +492,7 @@ export const DispatcherLayout: React.FC<DispatcherLayoutProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-lg tracking-tight text-[#08383a]">
-                Trung tâm điều phối ViOla
+                Trung tâm điều phối AloSM
               </span>
             </div>
             <p className="text-[12px] text-[#456669]">Hệ thống nhận diện giọng nói &amp; định vị bản đồ thông minh</p>
@@ -862,7 +862,7 @@ export const DispatcherLayout: React.FC<DispatcherLayoutProps> = ({
                               </td>
 
                               {/* 4. Tóm tắt lộ trình — một dòng, không hơn.
-                                  Cả câu tóm tắt của ViOla nằm ở tooltip; hạng xe
+                                  Cả câu tóm tắt của AloSM nằm ở tooltip; hạng xe
                                   và cước chưa có nguồn nên bỏ hẳn thay vì in
                                   «— · 0 ₫» ở mọi hàng. */}
                               <td className="py-3 px-3.5">
@@ -1100,7 +1100,7 @@ export const DispatcherLayout: React.FC<DispatcherLayoutProps> = ({
               {!activeCall && (
                 <div className="p-3 bg-[#f8fdfd] border-t border-[#d3e9e9] text-center text-xs text-[#456669] flex items-center justify-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#106b45] animate-pulse" />
-                  <span>Nhấn vào bất kỳ cuộc gọi nào trên bảng để mở tiếp nhận chi tiết, phân tích AI ViOla và định vị bản đồ GIS</span>
+                  <span>Nhấn vào bất kỳ cuộc gọi nào trên bảng để mở tiếp nhận chi tiết, phân tích AI AloSM và định vị bản đồ GIS</span>
                 </div>
               )}
             </div>
@@ -1371,7 +1371,7 @@ export const DispatcherLayout: React.FC<DispatcherLayoutProps> = ({
                             value={activeCall.note}
                             readOnly
                             disabled
-                            title="Tóm tắt do ViOla ghi trong hồ sơ chuyển giao. `Booking` chưa có trường ghi chú nên chỗ này chưa nhập được — xem nhãn mô phỏng."
+                            title="Tóm tắt do AloSM ghi trong hồ sơ chuyển giao. `Booking` chưa có trường ghi chú nên chỗ này chưa nhập được — xem nhãn mô phỏng."
                             className="w-full cursor-not-allowed rounded-lg border border-[#b9dcdc] bg-[#f2fbfb] px-2.5 py-1.5 text-xs font-medium text-[#456669] outline-none"
                           />
                         </div>
@@ -1500,7 +1500,7 @@ export const DispatcherLayout: React.FC<DispatcherLayoutProps> = ({
                         <AlertCircle size={14} className="text-[#b78103] flex-none mt-0.5" />
                         <div>
                           <div className="text-[12px] font-extrabold uppercase tracking-wide text-[#b45309]">
-                            Lý do ViOla chuyển tiếp
+                            Lý do AloSM chuyển tiếp
                           </div>
                           <p className="text-[12px] font-semibold text-[#8d6e03] mt-0.5 leading-snug">
                             {activeCall.transferReason || 'Khách yêu cầu hỗ trợ từ ĐTV'}
@@ -1552,9 +1552,9 @@ export const DispatcherLayout: React.FC<DispatcherLayoutProps> = ({
                       {/* Chat Bubbles */}
                       <div className="space-y-2 text-xs">
                         {activeCall.transcript.map((line, idx) => {
-                          const isAi = line.startsWith('ViOla:');
-                          const speaker = isAi ? 'ViOla (AI)' : `Khách: ${activeCall.customerName}`;
-                          const text = isAi ? line.replace(/^ViOla:\s*/, '') : line.replace(/^Khách:\s*/, '');
+                          const isAi = line.startsWith('AloSM:');
+                          const speaker = isAi ? 'AloSM (AI)' : `Khách: ${activeCall.customerName}`;
+                          const text = isAi ? line.replace(/^AloSM:\s*/, '') : line.replace(/^Khách:\s*/, '');
 
                           return (
                             <div

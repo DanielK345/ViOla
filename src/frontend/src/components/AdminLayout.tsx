@@ -171,7 +171,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-base tracking-tight text-[#08383a]">
-                Quản trị ViOla
+                Quản trị AloSM
               </span>
               <span className="text-[12px] font-extrabold bg-[#106b45] text-white px-2 py-0.2 rounded-full">
                 Vận hành &amp; Kỹ thuật
@@ -489,7 +489,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <div className="flex items-center justify-between p-2.5 bg-[#f2fbfb] rounded-xl border border-[#d3e9e9]">
                       <div className="flex items-center gap-2">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#106b45]" />
-                        <span className="text-xs font-bold text-[#08383a]">ViOla AI Voice Call</span>
+                        <span className="text-xs font-bold text-[#08383a]">AloSM AI Voice Call</span>
                       </div>
                       <span className="text-xs font-mono font-black text-[#106b45]">68%</span>
                     </div>
@@ -687,7 +687,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                             </div>
                           </td>
                           {/* Who closed it. Null means the agent finished the
-                              call alone — the only place «ViOla» is the honest
+                              call alone — the only place «AloSM» is the honest
                               answer, because this table holds those calls too. */}
                           <td className="py-3 px-4">
                             <span
@@ -696,9 +696,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                                   ? 'bg-[#f2fbfb] font-mono text-[#08383a]'
                                   : 'bg-[#e4f8f8] text-[#186a6a]'
                               }`}
-                              title={log.handledBy ?? 'Trợ lý ViOla xử lý trọn cuộc gọi'}
+                              title={log.handledBy ?? 'Trợ lý AloSM xử lý trọn cuộc gọi'}
                             >
-                              {operatorTagOf(log.handledBy) ?? 'ViOla'}
+                              {operatorTagOf(log.handledBy) ?? 'AloSM'}
                             </span>
                           </td>
                           <td className="py-3 px-4 min-w-[200px]">
@@ -771,8 +771,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           {/* ======================================================== */}
           {/* MUC KY THUAT — 5 man, render tu src/techFacts.ts             */}
           {/* Ban truoc ve provider va nguong khong ton tai trong code:    */}
-          {/* viola_whisper / fpt_ai / zalo_ai / elevenlabs /              */}
-          {/* viola_telecom_v2 / gemini_flash, va nguong noiseThresholdDb. */}
+          {/* alosm_whisper / fpt_ai / zalo_ai / elevenlabs /              */}
+          {/* alosm_telecom_v2 / gemini_flash, va nguong noiseThresholdDb. */}
           {/* Nam man nay lay so tu P-173/src va .env.example, co dan nguon.*/}
           {/* ======================================================== */}
           {activeTab === 'tech_sys_overview' && <TechSystemOverview latency={latency} />}

@@ -24,7 +24,7 @@ interface UseMicLevelResult {
  * Real microphone level meter.
  *
  * Audio is converted immediately to signed 16-bit, 16 kHz mono PCM for the
- * authenticated ViOla socket. No audio buffer is retained or logged (raw audio
+ * authenticated AloSM socket. No audio buffer is retained or logged (raw audio
  * is PII, AGENTS.md). The level also drives the visualizer and barge-in.
  */
 export function useMicLevel(
@@ -146,7 +146,7 @@ export function useMicLevel(
       if (context.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
         try {
           await context.audioWorklet.addModule('/pcm-capture-worklet.js')
-          const worklet = new AudioWorkletNode(context, 'viola-pcm-capture', {
+          const worklet = new AudioWorkletNode(context, 'alosm-pcm-capture', {
             numberOfInputs: 1,
             numberOfOutputs: 1,
             outputChannelCount: [1],

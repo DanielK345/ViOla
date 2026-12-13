@@ -6,7 +6,7 @@
  *
  * The rules changed shape but not substance. Every value now arrives from the
  * gateway (`GET /auth/demo-accounts`) instead of being written into this
- * bundle — which is what fixed the operator row, hard-coded to `viola-demo` and
+ * bundle — which is what fixed the operator row, hard-coded to `alosm-demo` and
  * therefore wrong on any deployment that changed `DEMO_OPERATOR_PASSWORD`.
  *
  * The admin password may now appear, but only because it travels the same way:
@@ -31,14 +31,14 @@ import { DemoSignInHint } from './DemoSignInHint'
 
 const WITHOUT_ADMIN: DemoAccounts = {
   otp: '123456',
-  operatorPassword: 'viola-demo',
+  operatorPassword: 'alosm-demo',
   adminId: null,
   adminPassword: null,
 }
 
 const WITH_ADMIN: DemoAccounts = {
   otp: '123456',
-  operatorPassword: 'viola-demo',
+  operatorPassword: 'alosm-demo',
   adminId: 'admin001',
   adminPassword: 'chin-ky-tu-tro-len',
 }
@@ -89,14 +89,14 @@ describe('DemoSignInHint', () => {
   })
 
   it('prints what the gateway said, not what this file used to say', () => {
-    // The operator password was the literal `viola-demo` here. A deployment
+    // The operator password was the literal `alosm-demo` here. A deployment
     // that set `DEMO_OPERATOR_PASSWORD` to anything else got a login screen
     // confidently telling people the wrong thing.
     open({ ...WITHOUT_ADMIN, otp: '778899', operatorPassword: 'mot-mat-khau-khac' })
 
     expect(screen.getByText('OTP 778899')).toBeTruthy()
     expect(screen.getByText('mot-mat-khau-khac')).toBeTruthy()
-    expect(screen.queryByText('viola-demo')).toBeNull()
+    expect(screen.queryByText('alosm-demo')).toBeNull()
   })
 
   it('still refuses to invent an admin password', () => {
@@ -115,7 +115,7 @@ describe('DemoSignInHint', () => {
     expect(screen.getByText(/DEMO_ADMIN_ID/)).toBeTruthy()
 
     const secrets = [...container.querySelectorAll('dd span.font-mono')].map((n) => n.textContent)
-    expect(secrets).toEqual(['OTP 123456', 'viola-demo', 'liên hệ'])
+    expect(secrets).toEqual(['OTP 123456', 'alosm-demo', 'liên hệ'])
   })
 
   it('offers no button for an account it does not have both halves of', () => {

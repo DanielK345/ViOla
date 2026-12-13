@@ -27,7 +27,7 @@
  * and an open decision in the PRD. This bounds *persistence*, not *access*.
  */
 
-const STORAGE_KEY = 'viola.token.v1'
+const STORAGE_KEY = 'alosm.token.v1'
 
 let token: string | null = null
 

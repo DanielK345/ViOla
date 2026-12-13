@@ -147,7 +147,7 @@ export interface DispatchCall {
   callQualityScore?: number;
   rating?: number;
   /**
-   * Who handled the call — a seat tag like `#001`, or «ViOla» when the agent
+   * Who handled the call — a seat tag like `#001`, or «AloSM» when the agent
    * finished it alone. Kept as display text: the console speaks in seat tags
    * and the employee id only ever travels to the server.
    */

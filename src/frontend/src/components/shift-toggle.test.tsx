@@ -7,7 +7,7 @@
  *
  * The pair held its own `useState`: pressing «Tạm nghỉ» recoloured the button
  * and nothing else, so an operator was paused on their own screen while the
- * queue kept routing to them and ViOla kept telling callers a human was coming.
+ * queue kept routing to them and AloSM kept telling callers a human was coming.
  *
  * And only the selected half carried a border, so a 1px edge appeared and
  * disappeared on every press — two pixels each way, nudging the row sideways

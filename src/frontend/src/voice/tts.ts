@@ -10,7 +10,7 @@
  * several paths — "để tôi tra cứu" then the answer, an address it could not
  * find then the re-ask, a fare then the offer to book — and the server queues
  * them for exactly that reason. Pre-empting here threw that away: the second
- * line cut the first off mid-sentence, which is what a caller hears as ViOla
+ * line cut the first off mid-sentence, which is what a caller hears as AloSM
  * not finishing what it was saying. Only `cancel`/`cancelAll` stop speech.
  *
  * In offline mode this uses the browser `speechSynthesis` API so the barge-in
@@ -67,7 +67,7 @@ export function createBrowserTts(): TtsPlayer {
     if (supported) window.speechSynthesis.cancel()
     // Settled here rather than left to `onend`: a queued utterance that never
     // started may never fire one, and an unresolved `done` leaves the call
-    // screen showing ViOla as speaking for the rest of the call.
+    // screen showing AloSM as speaking for the rest of the call.
     for (const entry of [...live]) {
       live.delete(entry)
       entry.settle()

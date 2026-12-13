@@ -45,8 +45,8 @@ export interface TripRow {
    * `classify_intent` scores as UNKNOWN and whose pickup `extract_addresses`
    * drops entirely — so the shortcut opened a call and then asked the customer
    * what they wanted, which is the opposite of a shortcut. Keep this in step
-   * with `viola_conversation.policy`; the contract is pinned in
-   * `tests/unit/test_policy.py`.
+   * with the server's conversation policy; the contract is pinned in
+   * `tests/test_core/engine/test_policy.py`.
    */
   repeatUtterance: string
 }

@@ -26,7 +26,7 @@ const VEHICLES: VehicleOption[] = [
 
 /** Fixed OTP for the offline mode; documented in the README, never a secret. */
 const FAKE_OTP = '123456'
-const FAKE_OPERATOR_PASSWORD = 'viola-demo'
+const FAKE_OPERATOR_PASSWORD = 'alosm-demo'
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -168,10 +168,10 @@ export function createFakeApiClient(): ApiClient {
       throw new ApiError('UNAVAILABLE', 'Chế độ ngoại tuyến không hỗ trợ cuộc gọi máy chủ.')
     },
     async createLiveKitToken() {
-      throw new ApiError('UNAVAILABLE', 'LiveKit chỉ khả dụng khi kết nối máy chủ ViOla.')
+      throw new ApiError('UNAVAILABLE', 'LiveKit chỉ khả dụng khi kết nối máy chủ AloSM.')
     },
     async createOperatorLiveKitToken() {
-      throw new ApiError('UNAVAILABLE', 'LiveKit chỉ khả dụng khi kết nối máy chủ ViOla.')
+      throw new ApiError('UNAVAILABLE', 'LiveKit chỉ khả dụng khi kết nối máy chủ AloSM.')
     },
     async startConversation() {
       throw new ApiError('UNAVAILABLE', 'Chế độ ngoại tuyến không hỗ trợ cuộc gọi máy chủ.')
@@ -316,14 +316,14 @@ export function createFakeApiClient(): ApiClient {
 
     async getDemoAccounts() {
       await delay(40)
-      // Offline mode is the in-browser fake: `viola-demo` is its own rule, not
+      // Offline mode is the in-browser fake: `alosm-demo` is its own rule, not
       // a deployment's setting, and it grants admin from the shape of the
       // employee id rather than from a password.
       return {
         otp: '123456',
-        operatorPassword: 'viola-demo',
+        operatorPassword: 'alosm-demo',
         adminId: 'ad001',
-        adminPassword: 'viola-demo',
+        adminPassword: 'alosm-demo',
       }
     },
 

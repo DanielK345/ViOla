@@ -1,4 +1,4 @@
-class ViolaPcmCaptureProcessor extends AudioWorkletProcessor {
+class AloSMPcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super()
     this.frames = []
@@ -25,4 +25,4 @@ class ViolaPcmCaptureProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('viola-pcm-capture', ViolaPcmCaptureProcessor)
+registerProcessor('alosm-pcm-capture', AloSMPcmCaptureProcessor)

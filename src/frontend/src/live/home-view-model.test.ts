@@ -85,7 +85,7 @@ describe('tripRowFrom', () => {
   it('says the route back in the phrasing the server can read', () => {
     // «Đón tôi ở …, đi …» scored UNKNOWN on the server and lost the pickup, so
     // «Đi lại» opened a call and then asked what the customer wanted. The
-    // wording here is part of a contract with `viola_conversation.policy`.
+    // wording here is part of a contract with the server's conversation policy.
     expect(tripRowFrom(booking()).repeatUtterance).toBe(
       'Đặt xe từ Cầu Thê Húc, Hồ Hoàn Kiếm đến CGV Times City, 458 Minh Khai',
     )

@@ -39,7 +39,7 @@ describe('session token', () => {
     // `localStorage` survives the tab closing, which is exactly what v0's note
     // warned about. Nothing may put a credential there.
     expect(JSON.stringify(window.localStorage)).not.toContain('a-real-bearer-token')
-    expect(window.sessionStorage.getItem('viola.token.v1')).toBe('a-real-bearer-token')
+    expect(window.sessionStorage.getItem('alosm.token.v1')).toBe('a-real-bearer-token')
   })
 
   it('clears storage on sign-out, not just memory', async () => {
@@ -49,7 +49,7 @@ describe('session token', () => {
     store.setSessionToken(null)
 
     expect(store.getSessionToken()).toBeNull()
-    expect(window.sessionStorage.getItem('viola.token.v1')).toBeNull()
+    expect(window.sessionStorage.getItem('alosm.token.v1')).toBeNull()
     const afterReload = await freshModule()
     expect(afterReload.getSessionToken()).toBeNull()
   })

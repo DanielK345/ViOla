@@ -94,7 +94,7 @@ const ROUTE_COLOR = '#1f7e7e'
 function markerElement(kind: SlotKind): HTMLElement {
   const { label, background } = MARKER_STYLE[kind]
   const element = document.createElement('div')
-  element.className = 'viola-map-pin'
+  element.className = 'alosm-map-pin'
   element.style.cssText = [
     `background:${background}`,
     'color:#fff',
@@ -345,11 +345,11 @@ export function TripMap({
             aria-hidden
           >
             <defs>
-              <pattern id="viola-grid" width="12" height="12" patternUnits="userSpaceOnUse">
+              <pattern id="alosm-grid" width="12" height="12" patternUnits="userSpaceOnUse">
                 <path d="M 12 0 L 0 0 0 12" fill="none" stroke="#d3e9e9" strokeWidth="0.35" />
               </pattern>
             </defs>
-            <rect width="100%" height="100%" fill="url(#viola-grid)" />
+            <rect width="100%" height="100%" fill="url(#alosm-grid)" />
             <path
               d="M -5 24 C 18 14 30 36 52 24 S 84 18 105 8"
               fill="none"

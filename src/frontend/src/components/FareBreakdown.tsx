@@ -110,7 +110,7 @@ export const FareBreakdown: React.FC<FareBreakdownProps> = ({
 
         <div className="flex items-center gap-2">
           <span className="bg-[#e2f4ea] text-[#106b45] border border-[#a3e4c4] px-2.5 py-1 rounded-full text-[0.75rem] font-bold flex items-center gap-1">
-            <Tag size={11} /> <SimulatedValue need="giá gốc trước khuyến mãi và mức giảm — `FareQuote` chỉ phát `amount`, không có trường giảm giá">-15.000đ AI ViOla</SimulatedValue>
+            <Tag size={11} /> <SimulatedValue need="giá gốc trước khuyến mãi và mức giảm — `FareQuote` chỉ phát `amount`, không có trường giảm giá">-15.000đ AI AloSM</SimulatedValue>
           </span>
           <span className="bg-[#e4f8f8] text-[#186a6a] border border-[#a8ecec] px-3 py-1 rounded-full text-[0.8rem] font-bold">
             {currentCar.name}

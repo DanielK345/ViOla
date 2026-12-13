@@ -52,7 +52,7 @@ export function workerOutputDir(bundleFileNames: string[]): string {
 export function maplibreWorkerAssets(): Plugin {
   const require = createRequire(import.meta.url)
   return {
-    name: 'viola:maplibre-worker-assets',
+    name: 'alosm:maplibre-worker-assets',
     // Dev serves the real files straight out of node_modules.
     apply: 'build',
     async generateBundle(_options, bundle) {

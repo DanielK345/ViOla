@@ -26,7 +26,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onStart, onStaffLo
         <h1 className="mt-3 text-[2.4rem] leading-[1.1] font-extrabold tracking-tight text-[#08383a] sm:text-[3rem]">
           Nói một câu.
           <br />
-          <span className="text-[#186a6a]">ViOla lo phần còn lại.</span>
+          <span className="text-[#186a6a]">AloSM lo phần còn lại.</span>
         </h1>
         <p className="mt-4 text-[1rem] leading-relaxed text-[#3d6265]">
           Toàn bộ hành trình đặt xe — điểm đón, điểm đến, hạng xe, giờ hẹn, xác nhận cước — hoàn
@@ -37,7 +37,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onStart, onStaffLo
         <ul className="mt-6 space-y-2.5 text-[0.9rem] text-[#3d6265]">
           <li className="flex items-start gap-2.5">
             <ShieldCheck size={17} className="mt-0.5 flex-none text-[#1f7e7e]" />
-            ViOla luôn đọc lại địa chỉ và chờ anh/chị xác nhận trước khi đặt xe.
+            AloSM luôn đọc lại địa chỉ và chờ anh/chị xác nhận trước khi đặt xe.
           </li>
           <li className="flex items-start gap-2.5">
             <Headphones size={17} className="mt-0.5 flex-none text-[#1f7e7e]" />
