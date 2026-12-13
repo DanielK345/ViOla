@@ -1,86 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SessionProvider, useSession } from "@livekit/components-react";
-import { Room } from "livekit-client";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { getCurrentUser } from "@/features/auth/api";
 import { CURRENT_POLICY_VERSION } from "@/features/policies/api";
+import { notifyBookingCreated } from "@/app/events";
+import { AssistantWidget, type AssistantHostHandlers } from "@/features/assistant-widget";
+import { PostBookingRatingDialog } from "@/features/ai-assistant/components/PostBookingRatingDialog";
 import { useVoiceAssistant } from "@/features/ai-assistant/context/useVoiceAssistant";
 import { getRideSession } from "@/features/ride/api";
-import { createAloSMTokenSource, LIVEKIT_AGENT_NAME } from "./tokenSource";
-import { generateUUID, voiceAudioCaptureDefaults } from "./callUtils";
 import { LiveKitAudioTrackDiagnostics } from "./AudioTrackDiagnostics";
-import { LiveKitCallContent } from "./LiveKitCallContent";
-
-function LiveKitSessionAttempt({
-  onClose,
-  onRetry,
-  autoRetry,
-}: {
-  onClose: () => void;
-  onRetry: () => void;
-  autoRetry: boolean;
-}) {
-  const [connectionError, setConnectionError] = useState<string | null>(null);
-  const callInstanceId = useMemo(() => generateUUID(), []);
-  const tokenSource = useMemo(() => createAloSMTokenSource(), []);
-  const room = useMemo(
-    () => new Room({ audioCaptureDefaults: voiceAudioCaptureDefaults }),
-      [],
-    );
-    const session = useSession(tokenSource, {
-      room,
-      agentName: LIVEKIT_AGENT_NAME,
-      participantAttributes: { "alosm.call_id": callInstanceId },
-      agentConnectTimeoutMilliseconds: 20_000,
-    });
-
-    const sessionRef = useRef(session);
-    sessionRef.current = session;
-
-    useEffect(() => {
-      let active = true;
-      void sessionRef.current.start({ tracks: { microphone: { enabled: true } } }).catch((error: unknown) => {
-        if (active) setConnectionError(error instanceof Error ? error.message : "Không thể kết nối LiveKit.");
-      });
-      return () => {
-        active = false;
-        void sessionRef.current.end();
-      };
-    }, []);
-
-    const endCall = useCallback(() => {
-      void sessionRef.current.end().finally(onClose);
-    }, [onClose]);
-
-    const retryCall = useCallback(() => {
-      void sessionRef.current.end().finally(onRetry);
-    }, [onRetry]);
-
-    if (connectionError) {
-      return (
-        <div className="rounded-3xl bg-white p-6 text-center shadow-2xl dark:bg-slate-950">
-          <p className="text-sm text-rose-600">{connectionError}</p>
-          <div className="mt-4 flex justify-center gap-3">
-            <button type="button" onClick={retryCall} className="rounded-xl bg-[#00A99D] px-4 py-2 text-white">
-              Tạo lại cuộc gọi
-            </button>
-            <button type="button" onClick={endCall} className="rounded-xl bg-slate-900 px-4 py-2 text-white">
-              Đóng
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <SessionProvider session={session}>
-        <LiveKitAudioTrackDiagnostics room={room} />
-        <LiveKitCallContent onClose={endCall} onRetry={retryCall} autoRetry={autoRetry} />
-      </SessionProvider>
-    );
-  }
+import { aloSMWidgetConfig } from "./widgetConfig";
 
 export const LiveKitVoiceSession: React.FC = () => {
-  const { close, sessionId, newSession } = useVoiceAssistant();
+  const { close, sessionId, newSession, resetConversation, endSession, submitRating, isSubmittingRating } =
+    useVoiceAssistant();
   const consentKey = `alosm_voice_consent_v${CURRENT_POLICY_VERSION}`;
   const [consented, setConsented] = useState(() => localStorage.getItem(consentKey) === "accepted");
   const [attempt, setAttempt] = useState(0);
@@ -143,6 +74,34 @@ export const LiveKitVoiceSession: React.FC = () => {
       setResumeState("error");
     }
   }, [newSession]);
+
+  const handlers = useMemo<AssistantHostHandlers>(
+    () => ({
+      onBookingCreated: notifyBookingCreated,
+      // The customer cancelled and wants to start over: clear the agent's memory, then open a fresh session.
+      onRestartRequested: async () => {
+        await resetConversation();
+        return Boolean(await newSession());
+      },
+      renderDiagnostics: (room) => <LiveKitAudioTrackDiagnostics room={room} />,
+      renderOverlay: ({ snapshot }) =>
+        snapshot?.support?.stage === "rating_requested" ? (
+          <PostBookingRatingDialog
+            bookingId={snapshot.support.booking_id}
+            isSubmitting={isSubmittingRating}
+            onSubmit={submitRating}
+            onExit={async () => {
+              await endSession();
+              close();
+            }}
+            onContinue={async () => {
+              await newSession();
+            }}
+          />
+        ) : null,
+    }),
+    [close, endSession, isSubmittingRating, newSession, resetConversation, submitRating],
+  );
 
   if (!consented) {
     return (
@@ -219,8 +178,11 @@ export const LiveKitVoiceSession: React.FC = () => {
   }
 
   return (
-    <LiveKitSessionAttempt
+    <AssistantWidget
       key={`${sessionId ?? "none"}:${attempt}`}
+      config={aloSMWidgetConfig}
+      handlers={handlers}
+      sessionId={sessionId}
       onClose={close}
       onRetry={() => setAttempt((value) => value + 1)}
       autoRetry={attempt === 0}

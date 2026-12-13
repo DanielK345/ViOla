@@ -6,4 +6,3 @@
 src/voice_agent/transcript_rewrite.py | leaves the hot path in Phase 2.3; removed or folded into the extractor in Phase 2.4
 src/frontend/src/pages/Payment/PaymentPage.tsx | demo host page; moves to host-demo and is split opportunistically
 src/frontend/src/features/ai-assistant/context/VoiceAssistantContext.tsx | state, actions and REST text path; split in Phase 1/4
-src/frontend/src/features/livekit/LiveKitCallContent.tsx | 408 lines: one call-screen component after the split; becomes hooks plus smaller components with the Phase 4 widget
