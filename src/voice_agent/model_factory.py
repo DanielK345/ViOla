@@ -12,6 +12,22 @@ from src.voice_agent.config import LiveKitVoiceSettings
 def build_llm(settings: LiveKitVoiceSettings):
     """Build an LLM through a supported LiveKit provider integration."""
 
+    if settings.livekit_llm_provider == "groq":
+        try:
+            from livekit.plugins import openai
+        except ImportError as exc:  # pragma: no cover - depends on optional plugin
+            raise RuntimeError("LIVEKIT_LLM_PROVIDER=groq requires the livekit-plugins-openai package.") from exc
+        # Groq speaks the OpenAI chat-completions protocol (the ViOla prototype uses it the same way).
+        # Strict tool schemas are an OpenAI-only feature, so they are off, as for the plugin's own
+        # compatible-provider constructors.
+        return openai.LLM(
+            model=settings.llm_model_name,
+            api_key=settings.groq_api_key.get_secret_value(),
+            base_url=settings.groq_base_url,
+            parallel_tool_calls=False,
+            _strict_tool_schema=False,
+        )
+
     if settings.livekit_llm_provider == "openai":
         try:
             from livekit.plugins import openai
@@ -22,7 +38,7 @@ def build_llm(settings: LiveKitVoiceSettings):
         # current OpenAI wire response, while Chat Completions remains supported
         # and preserves LiveKit function-tool behavior.
         return openai.LLM(
-            model=settings.livekit_llm_model,
+            model=settings.llm_model_name,
             api_key=settings.openai_api_key.get_secret_value(),
             # Booking tools mutate one revisioned business document. LiveKit's
             # documented serial tool loop prevents independent calls from racing
@@ -31,7 +47,7 @@ def build_llm(settings: LiveKitVoiceSettings):
         )
 
     return inference.LLM(
-        model=settings.livekit_llm_model,
+        model=settings.llm_model_name,
         api_key=settings.livekit_api_key.get_secret_value(),
         api_secret=settings.livekit_api_secret.get_secret_value(),
         extra_kwargs={"parallel_tool_calls": False},
@@ -39,7 +55,17 @@ def build_llm(settings: LiveKitVoiceSettings):
 
 
 def build_tts(settings: LiveKitVoiceSettings):
-    """Build TTS through LiveKit Inference or its official OpenAI plugin."""
+    """Build TTS: Blaze (the ViOla voice), Google, OpenAI, or LiveKit Inference."""
+
+    if settings.livekit_tts_provider == "blaze":
+        from src.voice_agent.blaze import BlazeTTS
+
+        return BlazeTTS(
+            base_url=settings.blaze_api_base_url,
+            token=settings.blaze_api_token.get_secret_value(),
+            model=settings.blaze_tts_model,
+            speaker_id=settings.blaze_speaker_id,
+        )
 
     if settings.livekit_tts_provider == "openai":
         try:
@@ -95,7 +121,7 @@ def build_tts(settings: LiveKitVoiceSettings):
 
 
 def tts_voice_map(settings: LiveKitVoiceSettings) -> dict[str, str]:
-    voices = {settings.livekit_tts_model: settings.livekit_tts_voice}
+    voices = {settings.tts_model_name: settings.tts_voice_name}
     if settings.livekit_tts_provider == "google" and settings.livekit_tts_model != "chirp_3":
         fallback_model = settings.livekit_google_tts_fallback_model
         fallback_voice = settings.livekit_google_tts_fallback_voice
@@ -106,6 +132,16 @@ def tts_voice_map(settings: LiveKitVoiceSettings) -> dict[str, str]:
 
 def build_stt(settings: LiveKitVoiceSettings) -> stt.STT:
     """Build the configured STT using the selected provider's own credentials."""
+
+    if settings.livekit_stt_provider == "blaze":
+        from src.voice_agent.blaze import BlazeSTT
+
+        return BlazeSTT(
+            base_url=settings.blaze_api_base_url,
+            token=settings.blaze_api_token.get_secret_value(),
+            model=settings.blaze_stt_model,
+            language=settings.blaze_stt_language,
+        )
 
     if settings.livekit_stt_provider == "elevenlabs":
         try:

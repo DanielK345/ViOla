@@ -13,8 +13,11 @@ def _settings() -> LiveKitVoiceSettings:
         livekit_api_key="test-api-key",
         livekit_api_secret="test-api-secret-with-enough-entropy",
         livekit_agent_name="alosm-voice",
+        livekit_stt_provider="livekit",
         livekit_stt_model="deepgram/nova-3",
+        livekit_llm_provider="livekit",
         livekit_llm_model="google/gemma-4-31b-it",
+        livekit_tts_provider="livekit",
         livekit_tts_model="cartesia/sonic-3",
         livekit_tts_voice="test-voice",
     )

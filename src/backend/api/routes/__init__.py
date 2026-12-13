@@ -52,9 +52,9 @@ async def agent_status():
         "conversation_backend": "engine",
         "livekit_configured": not livekit_settings.configuration_errors(),
         "livekit_agent_name": livekit_settings.livekit_agent_name,
-        "livekit_stt_model": livekit_settings.livekit_stt_model,
-        "livekit_llm_model": livekit_settings.livekit_llm_model,
-        "livekit_tts_model": livekit_settings.livekit_tts_model,
+        "livekit_stt_model": livekit_settings.stt_model_name,
+        "livekit_llm_model": livekit_settings.llm_model_name,
+        "livekit_tts_model": livekit_settings.tts_model_name,
     }
 
 

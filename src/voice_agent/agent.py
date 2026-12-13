@@ -200,7 +200,16 @@ class AloSMAgent(CoreTurnMixin, HandoffToolsMixin, CancelToolsMixin, PostBooking
             if self._handoff_is_active(result):
                 self._enter_handoff_wait(acknowledgement_handle=safety_acknowledgement)
             raise StopResponse()
-        confidence = getattr(new_message, "transcript_confidence", None)
+        confidence = _recognizer_confidence(getattr(new_message, "transcript_confidence", None))
         if await self.run_core_turn(user_text, confidence):
             raise StopResponse()
         self.observe_shadow_turn(user_text, confidence)
+
+
+def _recognizer_confidence(value: float | None) -> float | None:
+    """LiveKit reports 0.0 when the recognizer gives no score (Blaze, ElevenLabs Scribe realtime).
+
+    Passing that on would read every turn as 0% sure and trip the repeat/handoff guard, so
+    "no score" stays ``None``. A real recognizer never reports an exact zero for a transcript.
+    """
+    return value if value is not None and value > 0.0 else None

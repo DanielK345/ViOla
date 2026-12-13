@@ -26,6 +26,7 @@ def _settings(**overrides: object) -> LiveKitVoiceSettings:
         "livekit_stt_model": "deepgram/nova-3",
         "livekit_stt_language": "multi",
         "livekit_turn_detection": "vad",
+        "livekit_llm_provider": "livekit",
         "livekit_llm_model": "google/gemma-4-31b-it",
         "livekit_tts_provider": "livekit",
         "livekit_tts_model": "cartesia/sonic-3",

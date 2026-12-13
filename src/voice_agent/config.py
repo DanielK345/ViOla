@@ -9,6 +9,13 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src.voice_agent.blaze.contract import STT_LANGUAGES as BLAZE_STT_LANGUAGES
+from src.voice_agent.blaze.contract import STT_MODEL as BLAZE_STT_MODEL
+
+#: Groq's OpenAI-compatible endpoint and a tool-calling model; the model id is configurable.
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_DEFAULT_MODEL = "llama-3.3-70b-versatile"
+
 
 class LiveKitVoiceSettings(BaseSettings):
     """Configuration for the production LiveKit voice runtime."""
@@ -31,18 +38,28 @@ class LiveKitVoiceSettings(BaseSettings):
     #   core   - the engine drives the call
     booking_core: Literal["legacy", "shadow", "core"] = "core"
 
-    # Default to LiveKit Inference so the voice worker does not require a
-    # separate ElevenLabs account/API key. Deepgram Nova-3's multilingual mode
-    # covers Vietnamese and is billed through the LiveKit Cloud project.
+    # The speech stack matches the ViOla prototype: Blaze realtime STT and TTS with a Groq LLM.
+    # `livekit` (Inference), `elevenlabs`, `google` and `openai` stay selectable. The two
+    # `livekit_stt_*` fields below apply to those providers; Blaze has its own `blaze_*` fields.
     livekit_stt_model: str = "deepgram/nova-3"
     livekit_stt_language: str = "multi"
-    livekit_stt_provider: Literal["livekit", "elevenlabs", "google"] = "livekit"
+    livekit_stt_provider: Literal["livekit", "elevenlabs", "google", "blaze"] = "blaze"
     eleven_api_key: SecretStr = SecretStr("")
     google_cloud_project: str = ""
     google_stt_location: str = "asia-southeast1"
-    livekit_llm_provider: Literal["livekit", "openai"] = "livekit"
+    livekit_llm_provider: Literal["livekit", "openai", "groq"] = "groq"
     livekit_llm_model: str = ""
     openai_api_key: SecretStr = SecretStr("")
+    groq_api_key: SecretStr = SecretStr("")
+    groq_base_url: str = GROQ_BASE_URL
+
+    # Blaze realtime speech (ViOla ADR 0002). The token never leaves the worker.
+    blaze_api_base_url: str = ""
+    blaze_api_token: SecretStr = SecretStr("")
+    blaze_stt_model: str = BLAZE_STT_MODEL
+    blaze_stt_language: str = "vi"
+    blaze_tts_model: str = ""
+    blaze_speaker_id: str = ""
     openrouter_api_key: SecretStr = SecretStr("")
     # Langfuse receives OpenTelemetry spans only when explicitly enabled. The
     # worker uses its own settings object, so these fields must not be inherited
@@ -63,7 +80,7 @@ class LiveKitVoiceSettings(BaseSettings):
     voice_transcript_rewrite_reasoning_effort: Literal["none", "low", "medium"] = "low"
     voice_transcript_rewrite_minimum_confidence: float = Field(default=0.85, ge=0, le=1)
     voice_transcript_rewrite_context_window_turns: int = Field(default=3, ge=0, le=10)
-    livekit_tts_provider: Literal["google", "livekit", "openai"] = "google"
+    livekit_tts_provider: Literal["google", "livekit", "openai", "blaze"] = "blaze"
     livekit_tts_model: str = ""
     livekit_tts_voice: str = ""
     livekit_tts_language: str = "vi"
@@ -130,6 +147,49 @@ class LiveKitVoiceSettings(BaseSettings):
     # room deletion is useful for isolated smoke environments, not product calls.
     livekit_delete_room_on_close: bool = False
 
+    @property
+    def stt_model_name(self) -> str:
+        return self.blaze_stt_model if self.livekit_stt_provider == "blaze" else self.livekit_stt_model
+
+    @property
+    def stt_language_code(self) -> str:
+        return self.blaze_stt_language if self.livekit_stt_provider == "blaze" else self.livekit_stt_language
+
+    @property
+    def llm_model_name(self) -> str:
+        configured = self.livekit_llm_model.strip()
+        return configured or (GROQ_DEFAULT_MODEL if self.livekit_llm_provider == "groq" else "")
+
+    @property
+    def tts_model_name(self) -> str:
+        return self.blaze_tts_model if self.livekit_tts_provider == "blaze" else self.livekit_tts_model
+
+    @property
+    def tts_voice_name(self) -> str:
+        return self.blaze_speaker_id if self.livekit_tts_provider == "blaze" else self.livekit_tts_voice
+
+    def blaze_errors(self, *, stt: bool, tts: bool) -> list[str]:
+        errors: list[str] = []
+        if not (stt or tts):
+            return errors
+        if not self.blaze_api_base_url.strip():
+            errors.append("BLAZE_API_BASE_URL_REQUIRED")
+        elif not self.blaze_api_base_url.strip().startswith(("http://", "https://", "ws://", "wss://")):
+            errors.append("BLAZE_API_BASE_URL_INVALID")
+        if not self.blaze_api_token.get_secret_value().strip():
+            errors.append("BLAZE_API_TOKEN_REQUIRED")
+        if stt:
+            if self.blaze_stt_model != BLAZE_STT_MODEL:
+                errors.append("BLAZE_STT_MODEL_UNSUPPORTED")
+            if self.blaze_stt_language.lower().split("-", 1)[0] not in BLAZE_STT_LANGUAGES:
+                errors.append("BLAZE_STT_LANGUAGE_UNSUPPORTED")
+        if tts:
+            if not self.blaze_tts_model.strip():
+                errors.append("BLAZE_TTS_MODEL_REQUIRED")
+            if not self.blaze_speaker_id.strip():
+                errors.append("BLAZE_SPEAKER_ID_REQUIRED")
+        return errors
+
     def configuration_errors(self) -> list[str]:
         """Validate LiveKit itself without depending on the rollout switch."""
 
@@ -139,12 +199,21 @@ class LiveKitVoiceSettings(BaseSettings):
             "LIVEKIT_API_SECRET_REQUIRED": self.livekit_api_secret.get_secret_value(),
             "LIVEKIT_AGENT_NAME_REQUIRED": self.livekit_agent_name,
             "LIVEKIT_STT_PROVIDER_REQUIRED": self.livekit_stt_provider,
-            "LIVEKIT_STT_MODEL_REQUIRED": self.livekit_stt_model,
-            "LIVEKIT_LLM_MODEL_REQUIRED": self.livekit_llm_model,
-            "LIVEKIT_TTS_MODEL_REQUIRED": self.livekit_tts_model,
-            "LIVEKIT_TTS_VOICE_REQUIRED": self.livekit_tts_voice,
+            "LIVEKIT_STT_MODEL_REQUIRED": self.stt_model_name,
+            "LIVEKIT_LLM_MODEL_REQUIRED": self.llm_model_name,
+            "LIVEKIT_TTS_MODEL_REQUIRED": self.tts_model_name,
+            "LIVEKIT_TTS_VOICE_REQUIRED": self.tts_voice_name,
         }
+        # Blaze reports its own, more specific codes below; do not say the same thing twice.
+        if self.livekit_stt_provider == "blaze":
+            required.pop("LIVEKIT_STT_MODEL_REQUIRED")
+        if self.livekit_tts_provider == "blaze":
+            required.pop("LIVEKIT_TTS_MODEL_REQUIRED")
+            required.pop("LIVEKIT_TTS_VOICE_REQUIRED")
         errors = [code for code, value in required.items() if not value.strip()]
+        errors += self.blaze_errors(stt=self.livekit_stt_provider == "blaze", tts=self.livekit_tts_provider == "blaze")
+        if self.livekit_llm_provider == "groq" and not self.groq_api_key.get_secret_value().strip():
+            errors.append("GROQ_API_KEY_REQUIRED_FOR_GROQ_LLM")
         if self.livekit_url and not self.livekit_url.startswith(("ws://", "wss://")):
             errors.append("LIVEKIT_URL_MUST_USE_WS")
         if self.livekit_endpointing_max_delay_seconds < self.livekit_endpointing_min_delay_seconds:
@@ -168,11 +237,13 @@ class LiveKitVoiceSettings(BaseSettings):
 
         required = {
             "LIVEKIT_STT_PROVIDER_REQUIRED": self.livekit_stt_provider,
-            "LIVEKIT_STT_MODEL_REQUIRED": self.livekit_stt_model,
-            "LIVEKIT_STT_LANGUAGE_REQUIRED": self.livekit_stt_language,
+            "LIVEKIT_STT_MODEL_REQUIRED": self.stt_model_name,
+            "LIVEKIT_STT_LANGUAGE_REQUIRED": self.stt_language_code,
         }
         errors = [code for code, value in required.items() if not value.strip()]
-        if self.livekit_stt_provider == "elevenlabs":
+        if self.livekit_stt_provider == "blaze":
+            errors += self.blaze_errors(stt=True, tts=False)
+        elif self.livekit_stt_provider == "elevenlabs":
             if not self.eleven_api_key.get_secret_value().strip():
                 errors.append("ELEVEN_API_KEY_REQUIRED_FOR_ELEVENLABS_STT")
         elif self.livekit_stt_provider == "google":

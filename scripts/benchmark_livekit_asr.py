@@ -248,7 +248,7 @@ async def run(manifest: Path, output_dir: Path) -> None:
     results: list[ASRResult] = []
     try:
         for case in cases:
-            result = await benchmark_case(case, model=model, language=settings.livekit_stt_language)
+            result = await benchmark_case(case, model=model, language=settings.stt_language_code)
             results.append(result)
             with results_path.open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(asdict(result), ensure_ascii=False, separators=(",", ":")) + "\n")
