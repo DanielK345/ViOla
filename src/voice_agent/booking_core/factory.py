@@ -7,12 +7,13 @@ from typing import Any
 
 from src.backend.maps.providers.factory import get_geocoding_provider, get_routing_provider
 from src.backend.services.booking_service import BookingService
+from src.backend.services.engine_gateway import DurableEngineGateway
 from src.backend.services.engine_tools import EngineTools
 from src.backend.services.maps_service import MapsService
 from src.backend.services.quote_service import QuoteService
-from src.voice_agent.booking_core.gateway import DurableEngineGateway
+from src.core.engine.conversation.recording import RecordingSink
 from src.voice_agent.booking_core.runtime import CoreRuntime
-from src.voice_agent.booking_core.sink import LiveKitSink, RecordingSink
+from src.voice_agent.booking_core.sink import LiveKitSink
 from src.voice_agent.persistence import VoiceStateStore
 from src.voice_agent.session_data import AloSMSessionData
 from src.voice_agent.state_sync import publish_booking_state

@@ -23,30 +23,9 @@ async def test_readiness_checks_database_without_leaking_configuration(client):
 
 
 @pytest.mark.asyncio
-async def test_chat_empty_message(client):
-    response = await client.post(
-        "/api/v1/chat",
-        json={"turn_id": "turn-001", "message": ""},
-    )
-    assert response.status_code == 422  # Validation error
-
-
-@pytest.mark.asyncio
-async def test_chat_requires_turn_id(client):
-    response = await client.post(
-        "/api/v1/chat",
-        json={"message": "Tôi muốn đặt xe"},
-    )
-    assert response.status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_chat_rejects_blank_turn_id(client):
-    response = await client.post(
-        "/api/v1/chat",
-        json={"turn_id": "   ", "message": "Tôi muốn đặt xe"},
-    )
-    assert response.status_code == 422
+async def test_the_legacy_chat_route_is_gone(client):
+    response = await client.post("/api/v1/chat", json={"turn_id": "turn-001", "message": "Tôi muốn đặt xe"})
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -57,7 +36,7 @@ async def test_agent_status(client):
     assert data["status"] == "ready"
     assert isinstance(data["llm_enabled"], bool)
     assert data["understanding_mode"] in {"openai", "rules"}
-    assert data["conversation_backend"] == "core_agent"
+    assert data["conversation_backend"] == "engine"
 
 
 @pytest.mark.asyncio

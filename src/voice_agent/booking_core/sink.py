@@ -9,7 +9,8 @@ from livekit.agents import AgentSession
 
 from src.core.domain.quote import BookingResult
 from src.core.domain.support import PostBookingSupportState
-from src.core.engine.domain import Booking, CallSnapshot, QueueEntry, TranscriptEntry
+from src.core.engine.conversation.recording import RecordingSink
+from src.core.engine.domain import Booking, CallSnapshot
 from src.core.engine.snapshot_bridge import snapshot_from_call
 from src.voice_agent.booking_core.legacy_projection import project_call_onto_draft
 from src.voice_agent.persistence import VoiceStateConflictError, VoiceStateStore
@@ -18,32 +19,6 @@ from src.voice_agent.session_data import AloSMSessionData
 logger = logging.getLogger(__name__)
 
 BOOKING_STATE_V2_TOPIC = "alosm.booking_state.v2"
-
-
-class RecordingSink:
-    """Shadow mode: remember what the engine would have done, do none of it."""
-
-    def __init__(self) -> None:
-        self.snapshot: CallSnapshot | None = None
-        self.spoken: list[str] = []
-        self.booking: Booking | None = None
-        self.handoff: QueueEntry | None = None
-
-    async def state_changed(self, snapshot: CallSnapshot) -> None:
-        self.snapshot = snapshot
-
-    async def transcript_appended(self, entry: TranscriptEntry) -> None:  # noqa: ARG002
-        return None
-
-    async def speak(self, text: str, *, filler: bool = False) -> None:
-        if not filler:
-            self.spoken.append(text)
-
-    async def booked(self, booking: Booking) -> None:
-        self.booking = booking
-
-    async def handed_off(self, entry: QueueEntry) -> None:
-        self.handoff = entry
 
 
 class LiveKitSink(RecordingSink):

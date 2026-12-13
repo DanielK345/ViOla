@@ -1,8 +1,8 @@
-"""Offline concurrent load test for the deterministic Core Agent workflows.
+"""Offline concurrent load test for the deterministic conversation-engine workflows.
 
 This intentionally does not start FastAPI and does not call OpenAI, LiveKit,
 Google, Maps, Redis, Supabase, or any other network provider.  It reuses the
-same scripted workflow/evaluation seam used by ``eval_cases`` and runs each
+same scripted workflows used by ``eval_cases`` and runs each
 case in a separate worker process so the legacy in-memory SessionService state
 cannot leak between concurrent scenarios.
 """
@@ -24,7 +24,7 @@ from typing import Any
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
-from eval_cases.run_agent_workflow_evals import CASE_DEFINITIONS, CaseDefinition, execute_case  # noqa: E402
+from eval_cases.engine_workflow_evals import CASE_DEFINITIONS, CaseDefinition, execute_case  # noqa: E402
 
 DEFAULT_OUTPUT = PROJECT_ROOT / "artifacts" / "load-test" / "offline-load.json"
 

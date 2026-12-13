@@ -3,11 +3,7 @@
 # Remove an entry when its file drops under budget; --strict fails on stale entries.
 # Plan: docs/REFACTOR_VIOLA_INTEGRATION_PLAN.md
 
-src/backend/services/session_service.py | lazy-imports src.agents; slimmed in Phase 2.4
 src/voice_agent/transcript_rewrite.py | leaves the hot path in Phase 2.3; removed or folded into the extractor in Phase 2.4
 src/frontend/src/pages/Payment/PaymentPage.tsx | demo host page; moves to host-demo and is split opportunistically
 src/frontend/src/features/ai-assistant/context/VoiceAssistantContext.tsx | state, actions and REST text path; split in Phase 1/4
-src/agents/legacy/repair.py | legacy text agent; deleted with src/agents in Phase 2.4
-src/agents/legacy/workflows/booking/workflow.py | legacy text agent; deleted with src/agents in Phase 2.4
-src/agents/capabilities/booking.py | legacy text agent; deleted with src/agents in Phase 2.4
 src/frontend/src/features/livekit/LiveKitCallContent.tsx | 408 lines: one call-screen component after the split; becomes hooks plus smaller components with the Phase 4 widget

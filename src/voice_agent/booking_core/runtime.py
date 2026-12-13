@@ -23,6 +23,7 @@ from src.core.commands import (
     VehicleChoose,
 )
 from src.core.engine.conversation.machine import ConversationConfig, ConversationMachine
+from src.core.engine.conversation.recording import RecordingSink
 from src.core.engine.domain import (
     AuthUser,
     Booking,
@@ -36,7 +37,6 @@ from src.core.engine.domain import (
 )
 from src.core.engine.domain.tools import CreateBookingInput, RequestHandoffInput
 from src.core.engine.snapshot_bridge import is_current_fingerprint
-from src.voice_agent.booking_core.sink import RecordingSink
 
 logger = logging.getLogger(__name__)
 

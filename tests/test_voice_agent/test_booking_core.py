@@ -8,18 +8,18 @@ from typing import Any
 
 import pytest
 
+from src.backend.services.engine_gateway import DurableEngineGateway
 from src.backend.services.engine_tools import EngineTools
 from src.core.commands import BookingConfirm, ScheduleChoose, VehicleChoose, parse_command
 from src.core.domain.draft import BookingDraft
+from src.core.engine.conversation.recording import RecordingSink
 from src.core.engine.domain import CallStatus, ErrorCode, HandoffReason, SlotKind, ViolaError
 from src.core.engine.domain.tools import RequestHandoffInput
 from src.core.engine.snapshot_bridge import quote_fingerprint
 from src.voice_agent.booking_core.agent_mixin import CoreTurnMixin
 from src.voice_agent.booking_core.diff import diff_draft_vs_call
-from src.voice_agent.booking_core.gateway import DurableEngineGateway
 from src.voice_agent.booking_core.rpc import register_command_rpc
 from src.voice_agent.booking_core.runtime import CoreRuntime, _pickup_text
-from src.voice_agent.booking_core.sink import RecordingSink
 from src.voice_agent.session_data import AloSMSessionData
 from tests.test_backend.test_engine_tools import FakeGeocoder, FakeRouter
 from tests.test_core.engine.test_machine import FIXED_NOW_MS

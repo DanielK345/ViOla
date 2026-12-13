@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import re
 
-from src.agents.faq_intent import faq_aliases, normalize_faq_text
-from src.agents.rag import BaseRetriever, KnowledgeDocument, RetrievalResult
+from src.backend.knowledge import BaseRetriever, KnowledgeDocument, RetrievalResult
+from src.backend.knowledge.faq_intent import faq_aliases, normalize_faq_text
 from src.backend.services.policy_service import PolicyCatalog, load_policy_catalog
 
 _STOPWORDS = frozenset(
