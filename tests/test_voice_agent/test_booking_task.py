@@ -7,6 +7,9 @@ from types import SimpleNamespace
 import pytest
 from livekit.agents import StopResponse, ToolError, llm
 
+from src.core.domain.quote import BookingResult
+from src.core.domain.support import PostBookingSupportState
+from src.core.nlu.confirmation import is_booking_abandonment_request
 from src.voice_agent.agent import AloSMAgent
 from src.voice_agent.persistence import EphemeralVoiceStateStore
 from src.voice_agent.session_data import AloSMSessionData, BookingDraft, HandoffState, PlaceCandidate, QuoteSnapshot
@@ -30,7 +33,8 @@ from src.voice_agent.tasks.booking import (
     seed_complete_booking_turn,
 )
 from src.voice_agent.tools import PlaceToolsService
-from tests.test_voice_agent.agent_patches import patch_agent_publish
+from src.voice_agent.tools.bookings import BookingToolsService
+from tests.test_voice_agent.agent_patches import patch_agent_publish, patch_booking_publish
 
 
 class _CancellationService:
@@ -278,7 +282,7 @@ async def test_repeated_booking_request_does_not_reenter_completed_booking() -> 
         user_id="user",
         participant_identity="participant",
     )
-    userdata.booking_draft.booking = booking_module.BookingResult(
+    userdata.booking_draft.booking = BookingResult(
         booking_id="book-existing",
         status="SEARCHING_DRIVER",
         estimated_fare=100_000,
@@ -306,7 +310,7 @@ async def test_cancel_booking_uses_llm_decision_before_backend_call(
         user_id="user",
         participant_identity="participant",
     )
-    userdata.booking_draft.booking = booking_module.BookingResult(
+    userdata.booking_draft.booking = BookingResult(
         booking_id="book-1",
         status="SEARCHING_DRIVER",
         estimated_fare=100_000,
@@ -314,7 +318,7 @@ async def test_cancel_booking_uses_llm_decision_before_backend_call(
         eta_minutes=25,
     )
     backend = _CancellationService()
-    agent = AloSMAgent(session_data=userdata, bookings=booking_module.BookingToolsService(backend))
+    agent = AloSMAgent(session_data=userdata, bookings=BookingToolsService(backend))
     agent._activity = SimpleNamespace(session=SimpleNamespace(userdata=userdata))  # type: ignore[assignment]
     patch_agent_publish(monkeypatch, _noop_publish)
 
@@ -374,7 +378,7 @@ async def test_post_booking_tools_persist_driver_request_tracking_and_rating(
         user_id="user",
         participant_identity="participant",
     )
-    booking = booking_module.BookingResult(
+    booking = BookingResult(
         booking_id="book-support",
         status="SEARCHING_DRIVER",
         estimated_fare=100_000,
@@ -382,7 +386,7 @@ async def test_post_booking_tools_persist_driver_request_tracking_and_rating(
         eta_minutes=10,
     )
     userdata.booking_draft.booking = booking
-    userdata.post_booking_support = booking_module.PostBookingSupportState.for_booking(booking)
+    userdata.post_booking_support = PostBookingSupportState.for_booking(booking)
     agent = AloSMAgent(session_data=userdata)
     agent._activity = SimpleNamespace(session=SimpleNamespace(userdata=userdata))  # type: ignore[assignment]
     patch_agent_publish(monkeypatch, _noop_publish)
@@ -480,7 +484,7 @@ async def test_estimate_fare_atomically_starts_confirmation(
     async def _publish(_: object) -> None:
         return None
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", _publish)
+    patch_booking_publish(monkeypatch, _publish)
     context = SimpleNamespace(userdata=userdata, session=object(), disallow_interruptions=lambda: None)
 
     result = await BookingTask.estimate_fare._func(task, context)
@@ -572,7 +576,7 @@ async def test_quote_refresh_is_skipped_when_persistence_is_disabled(
     userdata = _complete_userdata_without_persistence()
     quotes = _ForbiddenQuoteService()
     task = BookingTask(quotes=quotes, state_store=EphemeralVoiceStateStore())
-    monkeypatch.setattr(booking_module, "publish_booking_state", _noop_publish)
+    patch_booking_publish(monkeypatch, _noop_publish)
     context = SimpleNamespace(userdata=userdata, session=object(), disallow_interruptions=lambda: None)
 
     refreshed = await task._refresh_quote_after_change(context)
@@ -630,7 +634,7 @@ async def test_duplicate_confirmation_is_idempotent_before_booking_creation(
     async def _publish(_: object) -> None:
         return None
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", _publish)
+    patch_booking_publish(monkeypatch, _publish)
     chat_ctx = llm.ChatContext.empty()
     chat_ctx.add_message(role="user", content="Tôi xác nhận đặt xe.")
     task = BookingTask(
@@ -718,7 +722,7 @@ async def test_location_change_refreshes_existing_quote_and_interrupts_stale_pre
     async def _filler(*_: object, **__: object):
         yield
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", _publish)
+    patch_booking_publish(monkeypatch, _publish)
     task = BookingTask(quotes=_RequoteService(), state_store=EphemeralVoiceStateStore())
     context = SimpleNamespace(
         userdata=userdata,
@@ -799,9 +803,9 @@ def test_booking_change_intent_outweighs_confirmation() -> None:
 
 
 def test_booking_abandonment_requires_an_explicit_request() -> None:
-    assert booking_module.is_booking_abandonment_request("Thôi không đặt nữa") is True
-    assert booking_module.is_booking_abandonment_request("Đổi xe đi") is False
-    assert booking_module.is_booking_abandonment_request("Ừ") is False
+    assert is_booking_abandonment_request("Thôi không đặt nữa") is True
+    assert is_booking_abandonment_request("Đổi xe đi") is False
+    assert is_booking_abandonment_request("Ừ") is False
 
 
 def test_complete_turn_seeds_both_ambiguous_places_and_resolved_vehicle() -> None:
@@ -1107,7 +1111,7 @@ async def test_destination_barge_in_updates_destination_but_keeps_pickup_clarifi
         session.events.append(("publish", draft.public_state()))
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", capture_publish)
+    patch_booking_publish(monkeypatch, capture_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -1180,7 +1184,7 @@ async def test_newer_barge_in_wins_while_async_place_search_is_pending(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
     task = BookingTask(
         places=_Places(),  # type: ignore[arg-type]
         session_data=userdata,
@@ -1269,7 +1273,7 @@ async def test_different_field_changes_serialize_lookup_and_commit(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
     task = BookingTask(
         places=_Places(),  # type: ignore[arg-type]
         session_data=userdata,
@@ -1331,7 +1335,7 @@ async def test_stale_vehicle_change_cannot_mutate_or_speak_after_newer_change(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
     session = _Session()
     task = BookingTask(session_data=userdata, state_store=EphemeralVoiceStateStore())
     task._activity = SimpleNamespace(session=session)  # type: ignore[assignment]
@@ -1387,7 +1391,7 @@ async def test_unknown_destination_barge_in_still_clarifies_pickup_first(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -1443,7 +1447,7 @@ async def test_contextual_destination_barge_in_replaces_only_destination(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -1502,7 +1506,7 @@ async def test_vehicle_barge_in_changes_vehicle_then_returns_to_pending_place(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -1548,7 +1552,7 @@ async def test_known_place_candidates_bypass_low_confidence_transcript_guard(
     async def _publish(_: object) -> None:
         return None
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", _publish)
+    patch_booking_publish(monkeypatch, _publish)
     context = SimpleNamespace(userdata=userdata, session=object(), disallow_interruptions=lambda: None)
 
     result = await BookingTask.search_place._func(task, context, target="pickup", query="VinUni")
@@ -1580,7 +1584,7 @@ async def test_exact_place_tool_requires_acknowledgement_before_next_question(
     async def _publish(_: object) -> None:
         return None
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", _publish)
+    patch_booking_publish(monkeypatch, _publish)
     context = SimpleNamespace(userdata=userdata, session=object(), disallow_interruptions=lambda: None)
 
     result = await BookingTask.search_place._func(
@@ -1649,7 +1653,7 @@ async def test_pickup_ordinal_moves_directly_to_saved_destination_candidates(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -1794,7 +1798,7 @@ async def test_short_ordinal_updates_slot_once_and_moves_to_next_field(
     async def _publish(current_session: object) -> None:
         published.append(current_session.userdata.booking_draft.pickup.display_name)
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", _publish)
+    patch_booking_publish(monkeypatch, _publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -1841,7 +1845,7 @@ async def test_named_location_correction_acknowledges_change_before_next_questio
     async def _publish(_: object) -> None:
         return None
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", _publish)
+    patch_booking_publish(monkeypatch, _publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -1953,7 +1957,7 @@ async def test_ordinal_pickup_and_destination_correction_update_draft_in_same_tu
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -2000,7 +2004,7 @@ async def test_labeled_pickup_and_destination_are_saved_in_one_turn(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(
@@ -2083,7 +2087,7 @@ async def test_single_new_ordinal_is_staged_until_user_confirms(
     async def ignore_publish(_: object) -> bool:
         return True
 
-    monkeypatch.setattr(booking_module, "publish_booking_state", ignore_publish)
+    patch_booking_publish(monkeypatch, ignore_publish)
 
     with pytest.raises(StopResponse):
         await task.on_user_turn_completed(

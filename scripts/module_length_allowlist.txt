@@ -3,7 +3,6 @@
 # Remove an entry when its file drops under budget; --strict fails on stale entries.
 # Plan: docs/REFACTOR_VIOLA_INTEGRATION_PLAN.md
 
-src/voice_agent/tasks/booking.py | BookingTask (~1.2k lines) remains after the NLU helpers moved to src/core; shrinks to an adapter in Phase 2
 src/backend/services/session_service.py | lazy-imports src.agents; slimmed in Phase 2.4
 src/voice_agent/transcript_rewrite.py | leaves the hot path in Phase 2.3; removed or folded into the extractor in Phase 2.4
 src/frontend/src/pages/Payment/PaymentPage.tsx | demo host page; moves to host-demo and is split opportunistically
