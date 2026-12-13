@@ -29,6 +29,18 @@ class HandoffController:
             )
         )
 
+    async def complete_booking(
+        self,
+        handoff_id: str,
+        operator_id: str,
+        outcome: dict[str, object],
+    ) -> HandoffResponseDTO:
+        return HandoffResponseDTO(
+            **await self.service.resolve_handoff_durable(
+                handoff_id, operator_id, reason="BOOKED", outcome=outcome
+            )
+        )
+
     async def release_handoff(self, handoff_id: str, operator_id: str) -> HandoffResponseDTO:
         return HandoffResponseDTO(**await self.service.release_handoff_durable(handoff_id, operator_id))
 

@@ -44,6 +44,7 @@ class HandoffResponseDTO(BaseModel):
     operator_id: str | None = None
     room_name: str | None = None
     context_snapshot: dict[str, object] | None = None
+    outcome_json: dict[str, object] | None = None
     customer_left_at: datetime | None = None
     resolution_reason: str | None = None
     resolution_note: str | None = None
@@ -72,3 +73,50 @@ class HandoffAcceptanceDTO(BaseModel):
     status: HandoffStatus
     accepted_at: datetime
     operator_id: str | None = None
+
+
+class HandoffMessageSendDTO(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class HandoffMessageDTO(BaseModel):
+    message_id: str
+    handoff_id: str
+    role: Literal["customer", "operator"]
+    text: str
+    created_at: datetime
+
+
+class HandoffPlaceDTO(BaseModel):
+    provider: str = Field(min_length=1, max_length=80)
+    provider_place_id: str = Field(min_length=1, max_length=255)
+    display_name: str = Field(min_length=1, max_length=500)
+    formatted_address: str = Field(default="", max_length=500)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    types: list[str] = Field(default_factory=list, max_length=20)
+
+
+class HandoffQuoteRequestDTO(BaseModel):
+    pickup: HandoffPlaceDTO
+    destination: HandoffPlaceDTO
+    vehicle_type: Literal["MOTORBIKE", "CAR_4", "CAR_7", "LUXURY"]
+
+
+class HandoffBookingRequestDTO(BaseModel):
+    quote_id: str = Field(min_length=1, max_length=32)
+    pickup_place_id: str = Field(min_length=1, max_length=255)
+    destination_place_id: str = Field(min_length=1, max_length=255)
+    vehicle_type: Literal["MOTORBIKE", "CAR_4", "CAR_7", "LUXURY"]
+    pickup_confirmed: bool
+    destination_confirmed: bool
+
+
+class HandoffBookingResponseDTO(BaseModel):
+    booking_id: str
+    handoff_id: str
+    status: str
+    eta_minutes: int | None = None
+    estimated_fare: int | None = None
+    currency: str = "VND"
+    schedule: dict[str, object] | None = None

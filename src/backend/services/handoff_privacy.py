@@ -98,6 +98,7 @@ _SAFE_RECORD_KEYS = _SAFE_PAYLOAD_KEYS | {
     "operator_id",
     "customer_left_at",
     "resolution_reason",
+    "outcome_json",
 }
 
 
@@ -226,6 +227,32 @@ def _safe_booking_state(value: object) -> dict[str, Any]:
     }
 
 
+def _safe_outcome(value: object) -> dict[str, Any] | None:
+    raw = _mapping(value)
+    if raw is None or not isinstance(raw.get("booking_id"), str) or not raw["booking_id"].strip():
+        return None
+    return {
+        "booking_id": raw["booking_id"][:64],
+        "request_fingerprint": (
+            raw.get("request_fingerprint")
+            if isinstance(raw.get("request_fingerprint"), str)
+            and len(raw["request_fingerprint"]) == 64
+            and all(character in "0123456789abcdef" for character in raw["request_fingerprint"])
+            else None
+        ),
+        "booking_status": str(raw.get("booking_status") or "SEARCHING_DRIVER")[:40],
+        "eta_minutes": max(0, _safe_int(raw.get("eta_minutes"))) if raw.get("eta_minutes") is not None else None,
+        "estimated_fare": max(0, _safe_int(raw.get("estimated_fare"))),
+        "currency": str(raw.get("currency") or "VND")[:8],
+        "vehicle_type": _safe_choice(raw.get("vehicle_type"), _SAFE_VEHICLES, None),
+        "vehicle_label": redact_text(str(raw.get("vehicle_label") or ""))[:100],
+        "fare_amount": max(0, _safe_int(raw.get("fare_amount"))),
+        "pickup_address": redact_text(str(raw.get("pickup_address") or ""))[:500],
+        "destination_address": redact_text(str(raw.get("destination_address") or ""))[:500],
+        "booked_by_operator": redact_text(str(raw.get("booked_by_operator") or ""))[:100] or None,
+    }
+
+
 def _safe_context_summary(state: Mapping[str, Any]) -> str:
     parts: list[str] = []
     pickup = state.get("pickup")
@@ -292,6 +319,7 @@ def _sanitize(source: Mapping[str, object], *, record: bool) -> dict[str, object
         safe["resolution_reason"] = _safe_choice(source.get("resolution_reason"), _SAFE_RESOLUTION_REASONS, None)
         note = source.get("resolution_note")
         safe["resolution_note"] = redact_text(note.strip())[:500] if isinstance(note, str) and note.strip() else None
+        safe["outcome_json"] = _safe_outcome(source.get("outcome_json"))
 
     safe["reason"] = reason_label
     safe["reason_code"] = reason_code

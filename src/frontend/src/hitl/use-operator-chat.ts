@@ -1,72 +1,76 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import type { HandoffPayload, TranscriptEntry } from '@/lib/types'
 import { api } from '@/api'
+import type { HandoffPayload, TranscriptEntry } from '@/lib/types'
 
-/**
- * One operator's live-chat view of the single call they currently have open.
- *
- * P-160 exposes the transcript captured at handoff, but no operator chat
- * endpoint. Load that persisted snapshot when a row is selected; do not open
- * the legacy OlaSM `/ws/operator/chat` endpoint.
- */
+/** Authenticated REST chat for the operator's currently assigned handoff. */
 export interface OperatorChat {
   entries: TranscriptEntry[]
-  /** The handoff payload for this call — customer info + booking context for
-   * the panel that opened this chat. Null until the first snapshot arrives. */
   payload: HandoffPayload | null
-  /** True while a supported operator chat transport is connected. */
   live: boolean
-  /** P-160 currently exposes handoff context but not an operator chat API. */
   available: boolean
-  /** True once the operator has resolved, or the customer abandoned. */
   closed: boolean
   send: (text: string) => void
 }
 
 const EMPTY: OperatorChat = {
-  entries: [],
-  payload: null,
-  live: false,
-  available: false,
-  closed: false,
-  send: () => {},
+  entries: [], payload: null, live: false, available: false, closed: false, send: () => {},
+}
+
+function mergeEntries(snapshot: TranscriptEntry[], messages: TranscriptEntry[]): TranscriptEntry[] {
+  const unique = new Map<string, TranscriptEntry>()
+  for (const entry of [...snapshot, ...messages]) unique.set(entry.id, entry)
+  return [...unique.values()].sort((a, b) => a.at - b.at)
 }
 
 export function useOperatorChat(queueEntryId: string | null): OperatorChat {
   const [entries, setEntries] = useState<TranscriptEntry[]>([])
   const [payload, setPayload] = useState<HandoffPayload | null>(null)
   const [live, setLive] = useState(false)
+  const [available, setAvailable] = useState(false)
   const [closed, setClosed] = useState(false)
 
   useEffect(() => {
-    // Reset for the new (or cleared) entry before anything else — a stale
-    // `entries` list from the previous call must never be visible even for one
-    // render, or an operator reads someone else's chat as this customer's.
     setEntries([])
     setPayload(null)
     setLive(false)
+    setAvailable(false)
     setClosed(false)
-
     if (!queueEntryId) return
 
     let stopped = false
-    void api().getQueueEntry(queueEntryId).then((entry) => {
-      if (stopped) return
-      setEntries(entry.payload.transcript)
-      setPayload(entry.payload)
-      setClosed(entry.status === 'RESOLVED' || entry.status === 'ABANDONED')
-    }).catch(() => {
-      if (!stopped) setClosed(true)
-    })
-
-    return () => {
-      stopped = true
+    let transcript: TranscriptEntry[] = []
+    const poll = async () => {
+      try {
+        const [entry, messages] = await Promise.all([
+          api().getQueueEntry(queueEntryId),
+          api().listHandoffMessages(queueEntryId),
+        ])
+        if (stopped) return
+        transcript = entry.payload.transcript
+        setPayload(entry.payload)
+        setEntries(mergeEntries(transcript, messages))
+        const isClosed = entry.status === 'RESOLVED' || entry.status === 'ABANDONED'
+        setClosed(isClosed)
+        setAvailable(entry.status === 'ACCEPTED' && !isClosed)
+        setLive(true)
+      } catch {
+        if (!stopped) setLive(false)
+      }
     }
+    void poll()
+    const timer = window.setInterval(() => void poll(), 1500)
+    return () => { stopped = true; window.clearInterval(timer) }
   }, [queueEntryId])
 
-  const send = useCallback((_text: string) => {}, [])
+  const send = useCallback((text: string) => {
+    const clean = text.trim()
+    if (!queueEntryId || !clean || closed || !available) return
+    void api().sendHandoffMessage(queueEntryId, clean).then((message) => {
+      setEntries((current) => mergeEntries(current, [message]))
+    }).catch(() => setLive(false))
+  }, [available, closed, queueEntryId])
 
   if (!queueEntryId) return EMPTY
-  return { entries, payload, live, available: false, closed, send }
+  return { entries, payload, live, available, closed, send }
 }

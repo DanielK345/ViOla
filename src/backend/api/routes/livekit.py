@@ -128,7 +128,7 @@ async def create_operator_livekit_token(
     handoff = await handoff_service.get_handoff_durable(request.handoff_id)
     if handoff is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy yêu cầu chuyển")
-    if handoff.get("status") != "accepted" or handoff.get("operator_id") != operator.get("user_id"):
+    if handoff.get("status") not in {"accepted", "connected"} or handoff.get("operator_id") != operator.get("user_id"):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Handoff chưa được operator nhận")
     room_name = str(handoff.get("room_name") or "")
     if not room_name:

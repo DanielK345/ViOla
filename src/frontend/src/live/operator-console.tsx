@@ -7,7 +7,7 @@ import { useOperatorConsole } from '@/hitl/use-operator-console'
 import { useOperatorChat } from '@/hitl/use-operator-chat'
 import type { FareQuote, QueueEntry, ShiftSummary, SlotKind, VehicleOption } from '@/lib/types'
 import { Alert } from '@/ui/primitives'
-import { useVoiceCall } from '@/voice-call/use-voice-call'
+import { useLiveKitOperatorCall } from '@/voice-call/use-livekit-operator-call'
 
 import { DispatcherLayout } from '../components/DispatcherLayout'
 import { historyCallsFrom, liveCallsFrom, operatorTagOf } from './queue-view-model'
@@ -51,6 +51,7 @@ export function OperatorConsole() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, TicketDraft>>({})
   const [quote, setQuote] = useState<FareQuote | null>(null)
+  const [quotedKey, setQuotedKey] = useState<string | null>(null)
   const [quoting, setQuoting] = useState(false)
 
   // Wait times are «đã chờ bao lâu», so they move on their own. One tick a
@@ -153,11 +154,12 @@ export function OperatorConsole() {
   const activeEntry = activeId ? entryOf(activeId) : undefined
   const callMine =
     activeEntry?.status === 'ACCEPTED' && activeEntry.acceptedByOperatorId === user?.id
-  // The gate only decides whether the UI tries; `require_operator_assignment`
-  // on `/ws/voice` is the actual authorization, re-checked server-side (P3.9).
-  //
-  const voiceCall = useVoiceCall(callMine ? activeId : null, user?.token ?? null, 'operator')
-  // P-160 has no operator chat endpoint, so show the handoff transcript read-only.
+  // The API issues a room-scoped LiveKit token only to the operator assigned
+  // to this accepted handoff. Joining the shared room lets the voice worker
+  // yield audio to the operator.
+  const voiceCall = useLiveKitOperatorCall(callMine ? activeId : null, user?.token ?? null)
+  // The chat API checks assignment on the server; this also avoids opening a
+  // transcript while the queue selection is still optimistic.
   const chat = useOperatorChat(callMine ? activeId : null)
 
   const patchDraft = useCallback(
@@ -214,24 +216,42 @@ export function OperatorConsole() {
   const destinationPoint = activeDraft.destination.selected
   const quoteKey =
     pickupPoint && destinationPoint && activeDraft.vehicleId
-      ? `${pickupPoint.id}->${destinationPoint.id}:${activeDraft.vehicleId}`
+      ? `${activeId}:${pickupPoint.id}->${destinationPoint.id}:${activeDraft.vehicleId}`
       : null
+  const activeQuote = quoteKey && quotedKey === quoteKey ? quote : null
   const lastQuoteKey = useRef<string | null>(null)
   useEffect(() => {
     if (!quoteKey || !pickupPoint || !destinationPoint) {
       setQuote(null)
+      setQuotedKey(null)
+      setQuoting(false)
       lastQuoteKey.current = null
       return
     }
     if (lastQuoteKey.current === quoteKey) return
     lastQuoteKey.current = quoteKey
+    setQuote(null)
+    setQuotedKey(null)
     setQuoting(true)
+    if (!activeId) return
     void api()
-      .quoteFare(pickupPoint, destinationPoint, activeDraft.vehicleId)
-      .then(setQuote)
-      .catch(() => setQuote(null))
-      .finally(() => setQuoting(false))
-  }, [activeDraft.vehicleId, destinationPoint, pickupPoint, quoteKey])
+      .quoteHandoffFare(activeId, pickupPoint, destinationPoint, activeDraft.vehicleId)
+      .then((result) => {
+        if (lastQuoteKey.current === quoteKey) {
+          setQuote(result.fare)
+          setQuotedKey(quoteKey)
+        }
+      })
+      .catch(() => {
+        if (lastQuoteKey.current === quoteKey) {
+          setQuote(null)
+          setQuotedKey(null)
+        }
+      })
+      .finally(() => {
+        if (lastQuoteKey.current === quoteKey) setQuoting(false)
+      })
+  }, [activeDraft.vehicleId, activeId, destinationPoint, pickupPoint, quoteKey])
 
   const bookingBlockersFor = useCallback(
     (id: string): string[] => {
@@ -244,11 +264,12 @@ export function OperatorConsole() {
         vehicleId: draft.vehicleId,
         vehiclesLoaded: vehicles.length > 0,
       })
-      return isOfflineMode
-        ? blockers
-        : [...blockers, 'API P-160 chưa hỗ trợ đặt chuyến thay khách từ handoff.']
+      if (!isOfflineMode && id === activeId && (quoting || !activeQuote)) {
+        blockers.push(quoting ? 'Đang lấy báo giá cho khách.' : 'Chưa lấy được báo giá mới cho địa chỉ và hạng xe đã chọn.')
+      }
+      return blockers
     },
-    [draftFor, entryOf, vehicles.length],
+    [activeId, activeQuote, draftFor, entryOf, quoting, vehicles.length],
   )
 
   const submitTicket = useCallback(
@@ -261,9 +282,13 @@ export function OperatorConsole() {
       if (!pickup.selected || !destination.selected) return
 
       setTicketState('pending')
-      void guard(
-        api()
-          .createBooking(
+      const create = async () => {
+        const keySource = `${entry.id}|${pickup.selected!.id}|${destination.selected!.id}|${vehicleId}`
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(keySource))
+        const idempotencyKey = `operator-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+        await api()
+          .createHandoffBooking(
+            entry.id,
             {
               callId: entry.payload.callId,
               customerPhoneMasked: entry.payload.customerPhoneMasked,
@@ -275,12 +300,9 @@ export function OperatorConsole() {
               vehicleId,
               bookedBy: 'operator',
             },
-            // Idempotency key: a retry of this exact booking must not create a
-            // second ride.
-            `${entry.payload.callId}:${pickup.selected.id}:${destination.selected.id}:${vehicleId}`,
+            idempotencyKey,
           )
           .then(async () => {
-            await api().resolveQueueEntry(entry.id, 'RESOLVED')
             await api()
               .appendCallLog({
                 callId: entry.payload.callId,
@@ -297,8 +319,9 @@ export function OperatorConsole() {
                 // The ride exists and the queue is closed; a missing log line
                 // is not worth showing the operator an error over.
               })
-          }),
-      )
+          })
+      }
+      void guard(create())
         .then(() => setTicketState('done'))
         .catch(() => setTicketState('idle'))
     },
@@ -379,7 +402,7 @@ export function OperatorConsole() {
         onTicketVehicle={(vehicleId) =>
           activeId && patchDraft(activeId, (draft) => ({ ...draft, vehicleId }))
         }
-        ticketQuote={quote}
+        ticketQuote={activeQuote}
         ticketQuoting={quoting}
         bookingBlockersFor={bookingBlockersFor}
         onSubmitTicket={submitTicket}

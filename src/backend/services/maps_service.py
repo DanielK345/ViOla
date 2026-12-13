@@ -367,6 +367,10 @@ class MapsService:
             return await self._place_repo.get_place(place_id)
         return None
 
+    async def get_place(self, place_id: str) -> ResolvedPlace | None:
+        """Load a resolved place for an application service or API route."""
+        return await self._get_place(place_id)
+
     # ------------------------------------------------------------------
     # Health (§37)
     # ------------------------------------------------------------------

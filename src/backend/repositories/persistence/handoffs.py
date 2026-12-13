@@ -59,6 +59,7 @@ class HandoffRepositoryMixin(_RepositoryBase):
         *,
         reason: str | None = None,
         note: str | None = None,
+        outcome: dict[str, object] | None = None,
     ) -> dict[str, object] | None:
         async with self.factory() as db, db.begin():
             row = (
@@ -69,6 +70,8 @@ class HandoffRepositoryMixin(_RepositoryBase):
             row.status, row.resolved_at = "resolved", datetime.now(UTC)
             row.resolution_reason = reason
             row.resolution_note = (note or "").strip() or None
+            if outcome is not None:
+                row.outcome_json = outcome
             return self._handoff_dict(row)
 
     @staticmethod
@@ -92,6 +95,7 @@ class HandoffRepositoryMixin(_RepositoryBase):
             "operator_id": row.operator_id,
             "room_name": row.room_name,
             "context_snapshot": row.context_snapshot,
+            "outcome_json": row.outcome_json,
             "customer_left_at": row.customer_left_at,
             "resolution_reason": row.resolution_reason,
             "resolution_note": row.resolution_note,

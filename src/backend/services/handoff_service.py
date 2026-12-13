@@ -8,6 +8,10 @@ from src.backend.repositories.handoff_repository import HandoffRepository, get_h
 from src.backend.repositories.persistence_repository import PersistenceRepository
 from src.backend.schemas.handoff import HandoffStatus
 from src.backend.services.handoff_privacy import sanitize_handoff_payload, sanitize_handoff_record
+from src.core.engine.domain.pii import redact_text
+
+
+_memory_chat: dict[str, list[dict[str, object]]] = {}
 
 
 class HandoffService:
@@ -122,19 +126,59 @@ class HandoffService:
         *,
         reason: str | None = None,
         note: str | None = None,
+        outcome: dict[str, object] | None = None,
     ) -> dict[str, object]:
         if self._use_memory():
             record = self._repository.get(handoff_id)
             if record is None or record.get("operator_id") != operator_id:
                 raise KeyError("Không có quyền kết thúc handoff")
             updated = self._repository.update(
-                handoff_id, {"status": HandoffStatus.RESOLVED.value, "resolved_at": datetime.now(UTC)}
+                handoff_id,
+                {
+                    "status": HandoffStatus.RESOLVED.value,
+                    "resolved_at": datetime.now(UTC),
+                    "resolution_reason": reason,
+                    "resolution_note": (note or "").strip() or None,
+                    **({"outcome_json": outcome} if outcome is not None else {}),
+                },
             )
             return sanitize_handoff_record(updated or record)
-        record = await self._persistence.resolve_handoff(handoff_id, operator_id, reason=reason, note=note)
+        record = await self._persistence.resolve_handoff(
+            handoff_id, operator_id, reason=reason, note=note, outcome=outcome
+        )
         if record is None:
             raise KeyError("Không có quyền kết thúc handoff")
         return self._publish(record)
+
+    async def list_handoff_messages_durable(
+        self, *, session_id: str, handoff_id: str
+    ) -> list[dict[str, object]]:
+        if self._use_memory():
+            return list(_memory_chat.get(handoff_id, []))
+        return await self._persistence.handoff_messages(session_id=session_id, handoff_id=handoff_id)
+
+    async def send_handoff_message_durable(
+        self, *, session_id: str, handoff_id: str, role: str, text: str
+    ) -> dict[str, object]:
+        clean = redact_text(text.strip())[:2000]
+        if not clean:
+            raise ValueError("HANDOFF_MESSAGE_REQUIRED")
+        if self._use_memory():
+            message = {
+                "message_id": f"chat_{uuid4().hex[:16]}",
+                "handoff_id": handoff_id,
+                "role": role,
+                "text": clean,
+                "created_at": datetime.now(UTC),
+            }
+            _memory_chat.setdefault(handoff_id, []).append(message)
+            return message
+        return await self._persistence.append_handoff_message(
+            session_id=session_id,
+            handoff_id=handoff_id,
+            role=role,
+            text=clean,
+        )
 
     def create_handoff(self, payload: dict[str, object]) -> dict[str, object]:
         payload = sanitize_handoff_payload(payload)
