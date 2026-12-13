@@ -8,6 +8,7 @@ separately. Pure function: no I/O and no clock.
 from __future__ import annotations
 
 import hashlib
+import hmac
 from datetime import datetime
 
 from src.core.domain.failure import HandoffState
@@ -89,6 +90,8 @@ def _schedule(schedule: RideSchedule | None) -> PublishedSchedule | None:
 def quote_fingerprint(call: CallSnapshot, fare: FareQuote) -> str:
     """Bind a confirmation to the exact addresses, vehicle and amount the customer was shown."""
 
+    schedule = call.schedule
+    when = "" if schedule is None else f"{schedule.kind.value}@{schedule.at_epoch_ms or 0}"
     raw = ":".join(
         (
             call.call_id,
@@ -96,9 +99,24 @@ def quote_fingerprint(call: CallSnapshot, fare: FareQuote) -> str:
             call.destination.selected.id if call.destination.selected else "",
             fare.vehicle_id,
             str(fare.amount),
+            f"{fare.distance_km:.1f}",
+            when,
         )
     )
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def is_current_fingerprint(call: CallSnapshot, fingerprint: str) -> bool:
+    """Whether ``fingerprint`` still names the quote on screen.
+
+    A confirmation carries the fingerprint of the quote the customer saw. If the route,
+    the amount, the vehicle or the pickup time has changed since, the old fingerprint no
+    longer matches and the confirmation must be refused.
+    """
+
+    if call.fare is None:
+        return False
+    return hmac.compare_digest(quote_fingerprint(call, call.fare), fingerprint)
 
 
 def _quote(call: CallSnapshot) -> QuoteView | None:

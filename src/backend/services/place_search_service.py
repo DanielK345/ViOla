@@ -171,6 +171,25 @@ def _exact_landmark_pickup_match(normalized_query: str) -> dict[str, str] | None
     return matches[0] if len(matches) == 1 else None
 
 
+def canonical_place_name(query: str) -> str | None:
+    """Return the gazetteer's canonical name when ``query`` is a known alias or landmark.
+
+    The gazetteer has no coordinates, so it cannot answer "where is it". It can still
+    say what the customer *meant*: ASR variants ("ho guom") and landmark pickup points
+    resolve to one canonical name, which a coordinate-bearing geocoder then locates.
+    Returns ``None`` for anything not in the seed data, so the geocoder sees the
+    customer's own words.
+    """
+
+    normalized = _normalize(query)
+    if not normalized:
+        return None
+    exact = _exact_landmark_pickup_match(normalized)
+    if exact is not None:
+        return exact["display_name"]
+    return _load_aliases().get(normalized)
+
+
 class PlaceSearchService:
     """Demo search for the Hanoi seed gazetteer and its known ASR aliases.
 

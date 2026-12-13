@@ -53,21 +53,38 @@ class PricingService:
         source = f"{self.catalog.version}:{self.catalog.region}:{pickup_place_id}:{destination_place_id}:{vehicle_type}"
         return f"est_{hashlib.sha256(source.encode()).hexdigest()[:12]}"
 
-    def _quote(self, pickup_place_id: str, destination_place_id: str, vehicle_type: str) -> dict[str, object]:
+    def _quote(
+        self,
+        pickup_place_id: str,
+        destination_place_id: str,
+        vehicle_type: str,
+        *,
+        route_distance_km: float | None = None,
+        route_duration_minutes: int | None = None,
+    ) -> dict[str, object]:
         pricing = self.catalog.vehicles.get(vehicle_type)
         if pricing is None:
             raise ValueError(f"Unknown vehicle type: {vehicle_type}")
-        distance_km = estimate_distance_km(pickup_place_id, destination_place_id)
+        measured = route_distance_km is not None
+        distance_km = round(route_distance_km, 1) if route_distance_km is not None else estimate_distance_km(
+            pickup_place_id, destination_place_id
+        )
         fare = calculate_distance_fare(distance_km, pricing)
         now = datetime.now(UTC)
-        return {
-            "estimate_id": self._estimate_id(pickup_place_id, destination_place_id, vehicle_type),
+        estimate_id = self._estimate_id(pickup_place_id, destination_place_id, vehicle_type)
+        if measured:
+            # A different route is a different quote: the id must change with the distance.
+            estimate_id = f"{estimate_id}_r{round(distance_km * 10)}"
+        quote = {
+            "estimate_id": estimate_id,
             "pricing_version": self.catalog.version,
             "pricing_region": self.catalog.region,
             "pricing_status": self.catalog.status,
             "fare_amount": fare,
             "currency": self.catalog.currency,
-            "eta_minutes": _eta_minutes(distance_km),
+            "eta_minutes": (
+                max(1, route_duration_minutes) if route_duration_minutes is not None else _eta_minutes(distance_km)
+            ),
             "distance_km": distance_km,
             "fare_breakdown": {
                 "base_fare": pricing.base_fare,
@@ -88,6 +105,9 @@ class PricingService:
             "data_quality": self.catalog.data_quality,
             "source_type": self.catalog.source_type,
         }
+        if measured:
+            quote["distance_source"] = "route"
+        return quote
 
     def vehicle_options(
         self, *, pickup_place_id: str, destination_place_id: str, passenger_count: int, luggage_count: int | None = None
@@ -111,6 +131,26 @@ class PricingService:
 
     def estimate_fare(self, *, pickup_place_id: str, destination_place_id: str, vehicle_type: str) -> dict[str, object]:
         return self._quote(pickup_place_id, destination_place_id, vehicle_type)
+
+    def estimate_fare_for_route(
+        self,
+        *,
+        pickup_place_id: str,
+        destination_place_id: str,
+        vehicle_type: str,
+        distance_km: float,
+        duration_minutes: int | None = None,
+    ) -> dict[str, object]:
+        """Quote from a measured route distance instead of the deterministic demo estimate."""
+        if distance_km <= 0:
+            raise ValueError("route distance must be positive")
+        return self._quote(
+            pickup_place_id,
+            destination_place_id,
+            vehicle_type,
+            route_distance_km=distance_km,
+            route_duration_minutes=duration_minutes,
+        )
 
     def cancellation_policy(self) -> dict[str, object]:
         """Expose DEMO policy metadata for review; this service charges no fee."""
