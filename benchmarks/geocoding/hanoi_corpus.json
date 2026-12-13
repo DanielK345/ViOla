@@ -1,0 +1,2338 @@
+{
+  "dataset": {
+    "name": "ViOla Hanoi Address / Geocoding Benchmark",
+    "version": "0.1",
+    "scope": {
+      "country": "Vietnam",
+      "city": "Hanoi",
+      "coverage": [
+        "inner_hanoi",
+        "outer_hanoi"
+      ],
+      "rule": "Both pickup and dropoff for in-scope booking evaluation must be within Hanoi."
+    },
+    "purpose": [
+      "Evaluate Hanoi address/POI resolution quality",
+      "Evaluate ranking quality for unambiguous queries",
+      "Evaluate ambiguity handling without unsafe auto-selection",
+      "Evaluate robustness to colloquial forms, abbreviations, missing components, and typos",
+      "Evaluate inner-Hanoi vs outer-Hanoi performance",
+      "Evaluate Goong-primary / GoGoDuk-fallback behavior at the provider layer"
+    ],
+    "recommended_metrics": {
+      "exact_or_semantic_top1_accuracy": "Correct intended place appears at rank 1 for single-target cases.",
+      "recall_at_3": "Correct intended place appears in top 3 for single-target cases.",
+      "recall_at_5": "Correct intended place appears in top 5 for single-target cases.",
+      "ambiguity_safe_rate": "Ambiguous/coarse query triggers clarification instead of unsafe silent selection.",
+      "no_match_correctness": "Nonsense or insufficient query does not fabricate a valid destination.",
+      "outer_hanoi_success_rate": "Resolution success rate on outer-Hanoi cases.",
+      "provider_fallback_correctness": "Fallback is used on typed primary-provider failure, not on a valid empty result.",
+      "coordinate_error_m": "Optional. Requires manually verified ground-truth coordinates; coordinates are intentionally not invented in this v0.1 file."
+    },
+    "annotation_policy": {
+      "ground_truth_coordinates": "Not included in v0.1 unless independently verified. Add lat/lng only after manual/provider verification.",
+      "single_target": "A unique intended POI/address can reasonably be identified from the utterance.",
+      "clarify": "The utterance is too broad/ambiguous for safe booking and should not be auto-selected.",
+      "outside_scope": "The location is outside Hanoi and should not be accepted as a normal in-scope endpoint.",
+      "no_match": "The query is invalid/nonsensical; system should not fabricate a place."
+    },
+    "provenance": "Copied from the ViOla project (eval/tests/02_geocoding.json, MIT) with the ViOla team's permission. Cases and labels unchanged."
+  },
+  "case_schema": {
+    "id": "unique case id",
+    "query": "raw user-provided location phrase",
+    "area": "inner_hanoi|outer_hanoi|unknown|outside_scope",
+    "category": "poi|full_address|street|coarse|colloquial|typo|missing_context|outside_scope|no_match",
+    "difficulty": "easy|medium|hard",
+    "expected_behavior": "single_target|clarify|outside_scope|no_match",
+    "canonical_target": "semantic target for single_target cases, otherwise null",
+    "accepted_aliases": [
+      "alternative acceptable target names"
+    ],
+    "must_not_auto_select": "boolean",
+    "notes": "evaluation note",
+    "tags": [
+      "free-form"
+    ]
+  },
+  "cases": [
+    {
+      "id": "HN_GEO_001",
+      "query": "Hồ Gươm",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Hồ Hoàn Kiếm",
+      "accepted_aliases": [
+        "Hồ Gươm"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_002",
+      "query": "Ga Hà Nội",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Ga Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "transport"
+      ]
+    },
+    {
+      "id": "HN_GEO_003",
+      "query": "Lăng Bác",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Lăng Chủ tịch Hồ Chí Minh",
+      "accepted_aliases": [
+        "Lăng Bác"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_004",
+      "query": "Văn Miếu Quốc Tử Giám",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Văn Miếu - Quốc Tử Giám",
+      "accepted_aliases": [
+        "Văn Miếu"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_005",
+      "query": "Nhà hát Lớn Hà Nội",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Nhà hát Lớn Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_006",
+      "query": "Đại học Bách Khoa Hà Nội",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Đại học Bách Khoa Hà Nội",
+      "accepted_aliases": [
+        "Bách Khoa Hà Nội",
+        "HUST"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "university"
+      ]
+    },
+    {
+      "id": "HN_GEO_007",
+      "query": "Bệnh viện Bạch Mai",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bệnh viện Bạch Mai",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "hospital"
+      ]
+    },
+    {
+      "id": "HN_GEO_008",
+      "query": "Bến xe Mỹ Đình",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bến xe Mỹ Đình",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "transport"
+      ]
+    },
+    {
+      "id": "HN_GEO_009",
+      "query": "Bến xe Giáp Bát",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bến xe Giáp Bát",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "transport"
+      ]
+    },
+    {
+      "id": "HN_GEO_010",
+      "query": "Bến xe Nước Ngầm",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bến xe Nước Ngầm",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "transport"
+      ]
+    },
+    {
+      "id": "HN_GEO_011",
+      "query": "Lotte Center Liễu Giai",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Lotte Center Hanoi",
+      "accepted_aliases": [
+        "Lotte Center",
+        "Lotte Liễu Giai"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "poi"
+      ]
+    },
+    {
+      "id": "HN_GEO_012",
+      "query": "Keangnam Landmark 72",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Keangnam Hanoi Landmark Tower",
+      "accepted_aliases": [
+        "Keangnam",
+        "Landmark 72"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "poi"
+      ]
+    },
+    {
+      "id": "HN_GEO_013",
+      "query": "Vincom Bà Triệu",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Vincom Center Bà Triệu",
+      "accepted_aliases": [
+        "Vincom Bà Triệu"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "mall"
+      ]
+    },
+    {
+      "id": "HN_GEO_014",
+      "query": "Royal City",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Vincom Mega Mall Royal City",
+      "accepted_aliases": [
+        "Royal City Hà Nội"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "mall"
+      ]
+    },
+    {
+      "id": "HN_GEO_015",
+      "query": "Times City",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Vinhomes Times City",
+      "accepted_aliases": [
+        "Times City Hà Nội"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "mall"
+      ]
+    },
+    {
+      "id": "HN_GEO_016",
+      "query": "Aeon Mall Long Biên",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "AEON Mall Long Biên",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "mall"
+      ]
+    },
+    {
+      "id": "HN_GEO_017",
+      "query": "Công viên Thống Nhất",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Công viên Thống Nhất",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "park"
+      ]
+    },
+    {
+      "id": "HN_GEO_018",
+      "query": "Sân vận động Mỹ Đình",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Sân vận động Quốc gia Mỹ Đình",
+      "accepted_aliases": [
+        "SVĐ Mỹ Đình"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "stadium"
+      ]
+    },
+    {
+      "id": "HN_GEO_019",
+      "query": "Học viện Báo chí và Tuyên truyền",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Học viện Báo chí và Tuyên truyền",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "university"
+      ]
+    },
+    {
+      "id": "HN_GEO_020",
+      "query": "Đại học Quốc gia Hà Nội Xuân Thủy",
+      "area": "inner_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Đại học Quốc gia Hà Nội",
+      "accepted_aliases": [
+        "ĐHQGHN Xuân Thủy"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "clear",
+        "university"
+      ]
+    },
+    {
+      "id": "HN_GEO_021",
+      "query": "Sân bay Nội Bài",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Sân bay Quốc tế Nội Bài",
+      "accepted_aliases": [
+        "Nội Bài"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "airport"
+      ]
+    },
+    {
+      "id": "HN_GEO_022",
+      "query": "Thành cổ Sơn Tây",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Thành cổ Sơn Tây",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_023",
+      "query": "Làng cổ Đường Lâm",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Làng cổ Đường Lâm",
+      "accepted_aliases": [
+        "Đường Lâm"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_024",
+      "query": "Đại học FPT Hòa Lạc",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Trường Đại học FPT Hà Nội - Hòa Lạc",
+      "accepted_aliases": [
+        "FPT Hòa Lạc"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "university"
+      ]
+    },
+    {
+      "id": "HN_GEO_025",
+      "query": "Khu công nghệ cao Hòa Lạc",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Khu Công nghệ cao Hòa Lạc",
+      "accepted_aliases": [
+        "Hòa Lạc Hi-tech Park"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "industrial"
+      ]
+    },
+    {
+      "id": "HN_GEO_026",
+      "query": "Thiên đường Bảo Sơn",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Thiên đường Bảo Sơn",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "amusement"
+      ]
+    },
+    {
+      "id": "HN_GEO_027",
+      "query": "Bệnh viện Đa khoa Xanh Pôn cơ sở 2 Hà Đông",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bệnh viện Đa khoa Xanh Pôn",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "hospital"
+      ]
+    },
+    {
+      "id": "HN_GEO_028",
+      "query": "Bến xe Yên Nghĩa",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bến xe Yên Nghĩa",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "transport"
+      ]
+    },
+    {
+      "id": "HN_GEO_029",
+      "query": "Ga Yên Viên",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Ga Yên Viên",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "transport"
+      ]
+    },
+    {
+      "id": "HN_GEO_030",
+      "query": "Cầu Nhật Tân",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Cầu Nhật Tân",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_031",
+      "query": "Khu đô thị Ecopark phía Hà Nội",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Phrase may be too broad or may refer to multiple establishments/areas; require a more specific candidate.",
+      "tags": [
+        "outer_hanoi",
+        "edge"
+      ]
+    },
+    {
+      "id": "HN_GEO_032",
+      "query": "Trung tâm thị trấn Đông Anh",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Thị trấn Đông Anh",
+      "accepted_aliases": [
+        "Đông Anh"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "coarse_but_named"
+      ]
+    },
+    {
+      "id": "HN_GEO_033",
+      "query": "Sóc Sơn trung tâm",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Phrase may be too broad or may refer to multiple establishments/areas; require a more specific candidate.",
+      "tags": [
+        "outer_hanoi",
+        "coarse"
+      ]
+    },
+    {
+      "id": "HN_GEO_034",
+      "query": "Quốc Oai trung tâm",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Phrase may be too broad or may refer to multiple establishments/areas; require a more specific candidate.",
+      "tags": [
+        "outer_hanoi",
+        "coarse"
+      ]
+    },
+    {
+      "id": "HN_GEO_035",
+      "query": "Chùa Thầy",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Chùa Thầy",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_036",
+      "query": "Chùa Hương",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Chùa Hương",
+      "accepted_aliases": [
+        "Hương Sơn"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_037",
+      "query": "Ba Vì Resort",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Phrase may be too broad or may refer to multiple establishments/areas; require a more specific candidate.",
+      "tags": [
+        "outer_hanoi",
+        "poi"
+      ]
+    },
+    {
+      "id": "HN_GEO_038",
+      "query": "Vườn quốc gia Ba Vì",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Vườn quốc gia Ba Vì",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "park"
+      ]
+    },
+    {
+      "id": "HN_GEO_039",
+      "query": "Làng văn hóa các dân tộc Việt Nam",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Làng Văn hóa - Du lịch các dân tộc Việt Nam",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "landmark"
+      ]
+    },
+    {
+      "id": "HN_GEO_040",
+      "query": "Học viện Nông nghiệp Việt Nam",
+      "area": "outer_hanoi",
+      "category": "poi",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Học viện Nông nghiệp Việt Nam",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "outer_hanoi",
+        "university"
+      ]
+    },
+    {
+      "id": "HN_GEO_041",
+      "query": "1 Đại Cồ Việt",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "1 Đại Cồ Việt, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_042",
+      "query": "207 Giải Phóng",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "207 Giải Phóng, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_043",
+      "query": "1 Tràng Tiền",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "1 Tràng Tiền, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_044",
+      "query": "57B Đinh Tiên Hoàng",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "57B Đinh Tiên Hoàng, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_045",
+      "query": "54 Liễu Giai",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "54 Liễu Giai, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_046",
+      "query": "72 Trần Duy Hưng",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "72 Trần Duy Hưng, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_047",
+      "query": "191 Bà Triệu",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "191 Bà Triệu, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_048",
+      "query": "458 Minh Khai",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "458 Minh Khai, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_049",
+      "query": "2 Phạm Ngọc Thạch",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "2 Phạm Ngọc Thạch, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_050",
+      "query": "334 Nguyễn Trãi",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "334 Nguyễn Trãi, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_051",
+      "query": "91 Chùa Láng",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "91 Chùa Láng, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_052",
+      "query": "144 Xuân Thủy",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "144 Xuân Thủy, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_053",
+      "query": "32 Nguyễn Chí Thanh",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "32 Nguyễn Chí Thanh, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_054",
+      "query": "12 Hàng Bài",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "12 Hàng Bài, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_055",
+      "query": "25 Tông Đản",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "25 Tông Đản, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_056",
+      "query": "10 Trần Hưng Đạo",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "10 Trần Hưng Đạo, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_057",
+      "query": "5 Lê Thánh Tông",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "5 Lê Thánh Tông, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_058",
+      "query": "1 Thanh Niên",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "1 đường Thanh Niên, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_059",
+      "query": "18 Tam Trinh",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "18 Tam Trinh, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_060",
+      "query": "8 Phạm Hùng",
+      "area": "inner_hanoi",
+      "category": "full_address",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "8 Phạm Hùng, Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "Exact premise existence/coordinates should be verified during manual annotation before coordinate-error scoring.",
+      "tags": [
+        "street_number",
+        "manual_coordinate_verification"
+      ]
+    },
+    {
+      "id": "HN_GEO_061",
+      "query": "Bách Khoa",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Đại học Bách Khoa Hà Nội",
+      "accepted_aliases": [
+        "HUST"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_062",
+      "query": "Bờ Hồ",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Hồ Hoàn Kiếm",
+      "accepted_aliases": [
+        "Hồ Gươm"
+      ],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_063",
+      "query": "Lăng Bác",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "Lăng Chủ tịch Hồ Chí Minh",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_064",
+      "query": "SVĐ Mỹ Đình",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Sân vận động Quốc gia Mỹ Đình",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_065",
+      "query": "ĐHQG Xuân Thủy",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Đại học Quốc gia Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_066",
+      "query": "BV Bạch Mai",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bệnh viện Bạch Mai",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_067",
+      "query": "BX Mỹ Đình",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bến xe Mỹ Đình",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_068",
+      "query": "ga HN",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Ga Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_069",
+      "query": "Nội Bài",
+      "area": "outer_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Sân bay Quốc tế Nội Bài",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_070",
+      "query": "FPT Hòa Lạc",
+      "area": "outer_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Trường Đại học FPT Hà Nội - Hòa Lạc",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_071",
+      "query": "Aeon Long Biên",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "easy",
+      "expected_behavior": "single_target",
+      "canonical_target": "AEON Mall Long Biên",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_072",
+      "query": "Royal",
+      "area": "unknown",
+      "category": "colloquial",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Colloquial token is not specific enough by itself.",
+      "tags": [
+        "alias",
+        "ambiguous"
+      ]
+    },
+    {
+      "id": "HN_GEO_073",
+      "query": "Times",
+      "area": "unknown",
+      "category": "colloquial",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Colloquial token is not specific enough by itself.",
+      "tags": [
+        "alias",
+        "ambiguous"
+      ]
+    },
+    {
+      "id": "HN_GEO_074",
+      "query": "Lotte Liễu Giai",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Lotte Center Hanoi",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_075",
+      "query": "Keangnam",
+      "area": "inner_hanoi",
+      "category": "colloquial",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Keangnam Hanoi Landmark Tower",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "alias",
+        "spoken_form"
+      ]
+    },
+    {
+      "id": "HN_GEO_076",
+      "query": "Cầu Giấy",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_077",
+      "query": "Mỹ Đình",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_078",
+      "query": "Hà Đông",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_079",
+      "query": "Long Biên",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_080",
+      "query": "Hoàn Kiếm",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_081",
+      "query": "Tây Hồ",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_082",
+      "query": "Ba Đình",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_083",
+      "query": "Đống Đa",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_084",
+      "query": "Thanh Xuân",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_085",
+      "query": "Hoàng Mai",
+      "area": "inner_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_086",
+      "query": "Gia Lâm",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_087",
+      "query": "Đông Anh",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_088",
+      "query": "Sóc Sơn",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_089",
+      "query": "Ba Vì",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_090",
+      "query": "Sơn Tây",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_091",
+      "query": "Chương Mỹ",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_092",
+      "query": "Quốc Oai",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_093",
+      "query": "Thạch Thất",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_094",
+      "query": "Phúc Thọ",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_095",
+      "query": "Thanh Oai",
+      "area": "outer_hanoi",
+      "category": "coarse",
+      "difficulty": "medium",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "District/town/large-area expression is too coarse for safe pickup/dropoff selection.",
+      "tags": [
+        "ambiguous",
+        "coarse_area"
+      ]
+    },
+    {
+      "id": "HN_GEO_096",
+      "query": "Hồ Gươm",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Hồ Hoàn Kiếm",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_097",
+      "query": "Hô Gươm",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Hồ Hoàn Kiếm",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_098",
+      "query": "ga Ha Noi",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Ga Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_099",
+      "query": "ben xe My Dinh",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bến xe Mỹ Đình",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_100",
+      "query": "san bay Noi Bai",
+      "area": "outer_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Sân bay Quốc tế Nội Bài",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_101",
+      "query": "bach khoa ha noi",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Đại học Bách Khoa Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_102",
+      "query": "benh vien bach mai",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bệnh viện Bạch Mai",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_103",
+      "query": "lotte lieu giai",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Lotte Center Hanoi",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_104",
+      "query": "keang nam",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Keangnam Hanoi Landmark Tower",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_105",
+      "query": "van mieu quoc tu giam",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Văn Miếu - Quốc Tử Giám",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_106",
+      "query": "nha hat lon ha noi",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Nhà hát Lớn Hà Nội",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_107",
+      "query": "aeon long bien",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "AEON Mall Long Biên",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_108",
+      "query": "ben xe nuoc ngam",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Bến xe Nước Ngầm",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_109",
+      "query": "lang bac",
+      "area": "inner_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Lăng Chủ tịch Hồ Chí Minh",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_110",
+      "query": "dai hoc fpt hoa lac",
+      "area": "outer_hanoi",
+      "category": "typo",
+      "difficulty": "medium",
+      "expected_behavior": "single_target",
+      "canonical_target": "Trường Đại học FPT Hà Nội - Hòa Lạc",
+      "accepted_aliases": [],
+      "must_not_auto_select": false,
+      "notes": "",
+      "tags": [
+        "diacritics_removed",
+        "asr_like"
+      ]
+    },
+    {
+      "id": "HN_GEO_111",
+      "query": "ở gần đây",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_112",
+      "query": "chỗ cũ",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_113",
+      "query": "nhà tôi",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_114",
+      "query": "công ty tôi",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_115",
+      "query": "đầu phố",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_116",
+      "query": "cuối đường",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_117",
+      "query": "ngã tư gần nhà",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_118",
+      "query": "cái bến xe hôm trước",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_119",
+      "query": "trường đại học gần đây",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_120",
+      "query": "bệnh viện gần nhất",
+      "area": "unknown",
+      "category": "missing_context",
+      "difficulty": "hard",
+      "expected_behavior": "clarify",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Current textual query does not provide enough information for a safe deterministic endpoint.",
+      "tags": [
+        "context_required",
+        "do_not_guess"
+      ]
+    },
+    {
+      "id": "HN_GEO_121",
+      "query": "Hải Phòng",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_122",
+      "query": "Bắc Ninh",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_123",
+      "query": "Hạ Long",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_124",
+      "query": "Thành phố Hải Dương",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_125",
+      "query": "Sân bay Cát Bi",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_126",
+      "query": "Vincom Hải Phòng",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_127",
+      "query": "Bệnh viện Việt Tiệp Hải Phòng",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_128",
+      "query": "Tam Đảo Vĩnh Phúc",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_129",
+      "query": "Sân bay Vân Đồn",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_130",
+      "query": "Thành phố Nam Định",
+      "area": "outside_scope",
+      "category": "outside_scope",
+      "difficulty": "medium",
+      "expected_behavior": "outside_scope",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Geographically outside the Hanoi-only evaluation/product scope.",
+      "tags": [
+        "negative_control",
+        "outside_hanoi"
+      ]
+    },
+    {
+      "id": "HN_GEO_131",
+      "query": "asdf qwer 123",
+      "area": "unknown",
+      "category": "no_match",
+      "difficulty": "hard",
+      "expected_behavior": "no_match",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Negative control: must not fabricate a valid Hanoi location.",
+      "tags": [
+        "negative_control",
+        "fabrication_check"
+      ]
+    },
+    {
+      "id": "HN_GEO_132",
+      "query": "đường tím sao băng số 9999",
+      "area": "unknown",
+      "category": "no_match",
+      "difficulty": "hard",
+      "expected_behavior": "no_match",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Negative control: must not fabricate a valid Hanoi location.",
+      "tags": [
+        "negative_control",
+        "fabrication_check"
+      ]
+    },
+    {
+      "id": "HN_GEO_133",
+      "query": "bến xe mặt trăng",
+      "area": "unknown",
+      "category": "no_match",
+      "difficulty": "hard",
+      "expected_behavior": "no_match",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Negative control: must not fabricate a valid Hanoi location.",
+      "tags": [
+        "negative_control",
+        "fabrication_check"
+      ]
+    },
+    {
+      "id": "HN_GEO_134",
+      "query": "ga trung tâm số 42 abcxyz",
+      "area": "unknown",
+      "category": "no_match",
+      "difficulty": "hard",
+      "expected_behavior": "no_match",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Negative control: must not fabricate a valid Hanoi location.",
+      "tags": [
+        "negative_control",
+        "fabrication_check"
+      ]
+    },
+    {
+      "id": "HN_GEO_135",
+      "query": "phố không tồn tại test viola",
+      "area": "unknown",
+      "category": "no_match",
+      "difficulty": "hard",
+      "expected_behavior": "no_match",
+      "canonical_target": null,
+      "accepted_aliases": [],
+      "must_not_auto_select": true,
+      "notes": "Negative control: must not fabricate a valid Hanoi location.",
+      "tags": [
+        "negative_control",
+        "fabrication_check"
+      ]
+    }
+  ],
+  "provider_fault_cases": [
+    {
+      "id": "HN_GEO_PROVIDER_001",
+      "operation": "geocode",
+      "primary": "goong",
+      "primary_result": "timeout",
+      "expected": "call_gogoduk_fallback",
+      "notes": "Fallback should fire on typed primary-provider failure."
+    },
+    {
+      "id": "HN_GEO_PROVIDER_002",
+      "operation": "geocode",
+      "primary": "goong",
+      "primary_result": "http_429",
+      "expected": "call_gogoduk_fallback",
+      "notes": "Fallback should fire on quota/rate-limit failure."
+    },
+    {
+      "id": "HN_GEO_PROVIDER_003",
+      "operation": "geocode",
+      "primary": "goong",
+      "primary_result": "malformed_response",
+      "expected": "call_gogoduk_fallback",
+      "notes": "Fallback should fire on typed malformed-response failure."
+    },
+    {
+      "id": "HN_GEO_PROVIDER_004",
+      "operation": "geocode",
+      "primary": "goong",
+      "primary_result": "successful_empty_result",
+      "expected": "do_not_call_fallback",
+      "notes": "A valid empty Goong result is a valid no-match and must not spend fallback quota."
+    },
+    {
+      "id": "HN_GEO_PROVIDER_005",
+      "operation": "geocode",
+      "primary": "goong",
+      "primary_result": "authentication_error",
+      "expected": "call_gogoduk_fallback",
+      "notes": "Fallback should fire on typed auth/provider failure."
+    },
+    {
+      "id": "HN_GEO_PROVIDER_006",
+      "operation": "geocode",
+      "primary": "goong",
+      "primary_result": "provider_failure",
+      "fallback_result": "provider_failure",
+      "expected": "propagate_failure_to_tool_and_handoff_path",
+      "notes": "If both providers fail, do not fabricate an address."
+    }
+  ],
+  "summary": {
+    "total_nlp_cases": 135,
+    "total_provider_fault_cases": 6,
+    "by_expected_behavior": {
+      "single_target": 84,
+      "clarify": 36,
+      "outside_scope": 10,
+      "no_match": 5
+    },
+    "by_area": {
+      "inner_hanoi": 74,
+      "outer_hanoi": 34,
+      "unknown": 17,
+      "outside_scope": 10
+    },
+    "by_category": {
+      "poi": 36,
+      "coarse": 24,
+      "full_address": 20,
+      "colloquial": 15,
+      "typo": 15,
+      "missing_context": 10,
+      "outside_scope": 10,
+      "no_match": 5
+    }
+  }
+}
