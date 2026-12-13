@@ -16,5 +16,5 @@ start "AloSM Frontend" cmd /k "cd /d %PROJECT_ROOT%src\frontend && npm run dev"
 
 echo.
 echo Backend:  http://localhost:8000
-echo Frontend: http://localhost:5173
+echo Frontend: http://127.0.0.1:5175
 pause

@@ -1,221 +1,445 @@
 # AloSM AI Booking Assistant
 
-Web app đặt xe bằng **text hoặc voice**. Phạm vi chính gồm Login/Auth, Homepage với AloSM Assistant, booking/trip status demo và operator handoff; chưa gồm live tracking realtime, payment hoặc wallet.
+Trợ lý đặt xe bằng **giọng nói hoặc text**, thiết kế như một tính năng bổ trợ nhúng vào app đặt xe.
+Khách nói (hoặc gõ) điểm đón, điểm đến, loại xe, giờ đón; trợ lý hỏi lại phần còn thiếu, báo giá theo
+tuyến đo được và chỉ đặt xe sau khi khách xác nhận. Khi trợ lý không xử lý được, cuộc gọi chuyển cho
+tổng đài viên (HITL).
 
-Bắt đầu đọc [docs/README.md](docs/README.md), sau đó xem
-[docs/LIVEKIT_TEAM_SETUP.md](docs/LIVEKIT_TEAM_SETUP.md) và
-[docs/PROJECT_SOURCE_OF_TRUTH.md](docs/PROJECT_SOURCE_OF_TRUTH.md).
+Trạng thái hiện tại: kiến trúc **AloSM + ViOla**. Hạ tầng cuộc gọi (LiveKit, backend, persistence) giữ
+của AloSM; lõi hội thoại, bản đồ và toàn bộ frontend `web-v2` lấy từ ViOla (đã được nhóm ViOla đồng ý).
+Chi tiết những gì đã làm và chưa làm nằm ở [docs/HAVEDONES.md](docs/HAVEDONES.md). Các việc cần key
+thật để kiểm chứng nằm ở [docs/TASKS_NEED_REAL_KEYS.md](docs/TASKS_NEED_REAL_KEYS.md).
 
-Kiến trúc tổng thể: [docs/PROJECT_SYSTEM_SPECIFICATION.md](docs/PROJECT_SYSTEM_SPECIFICATION.md) · [docs/architecture_diagram.md](docs/architecture_diagram.md) ·
-Product requirements: [docs/PRD_AloSM_Voice.md](docs/PRD_AloSM_Voice.md)
+Đọc tiếp: [docs/README.md](docs/README.md) · [docs/LIVEKIT_TEAM_SETUP.md](docs/LIVEKIT_TEAM_SETUP.md) ·
+[docs/PROJECT_SOURCE_OF_TRUTH.md](docs/PROJECT_SOURCE_OF_TRUTH.md) ·
+[docs/PROJECT_SYSTEM_SPECIFICATION.md](docs/PROJECT_SYSTEM_SPECIFICATION.md)
 
-Setup LiveKit chi tiết cho thành viên mới:
-[docs/LIVEKIT_TEAM_SETUP.md](docs/LIVEKIT_TEAM_SETUP.md).
+## 1. Kiến trúc
 
-## 1. Setup
+### 1.1 Toàn cảnh
 
-Yêu cầu: Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js/npm và FFmpeg/FFprobe.
+Ba tiến trình chạy cùng nhau: **frontend** (trình duyệt), **backend FastAPI** và **voice worker**.
+Backend và worker là hai process riêng, dùng chung một database. Audio, snapshot đặt xe và lệnh UI đi
+qua LiveKit; mọi thứ còn lại đi qua REST `/api/v1`.
+
+```mermaid
+flowchart LR
+    subgraph FE["Trình duyệt: web-v2 (ViOla), cổng 5175"]
+        CUS["Màn khách: gọi, bản đồ, chọn xe, xác nhận"]
+        OPS["Màn tổng đài viên: hàng chờ, nhận cuộc gọi, chat"]
+        ADM["Màn admin"]
+    end
+
+    LK["LiveKit Cloud: Room, audio WebRTC, data topic, RPC"]
+
+    subgraph BE["Backend FastAPI, cổng 8000"]
+        API["REST /api/v1: auth, sessions, places, routes, quotes, bookings, handoffs, livekit, admin"]
+        HUB["HITL hub + SSE /hitl/stream"]
+        TXT["EngineTextService: chat text qua REST"]
+        MAPS["Lớp maps: Goong, GoGoDuk, Nominatim, OSRM, cache"]
+    end
+
+    subgraph WK["Voice worker alosm-voice"]
+        AG["AloSMAgent: VAD, STT, TTS, tool phụ trợ"]
+        BC["booking_core: runtime, sink, RPC"]
+        ENG["src/core/engine: ConversationMachine, policy, guardrails"]
+        TL["EngineTools: địa điểm, tuyến, giá, đặt xe, handoff"]
+    end
+
+    DB[("PostgreSQL hoặc SQLite dev")]
+    BLAZE["Blaze: STT + TTS realtime"]
+    GROQ["Groq: LLM"]
+    GEO["Goong / GoGoDuk: geocoding và tuyến"]
+
+    CUS -->|"REST: đăng nhập, phiên, token"| API
+    CUS <-->|"mic, giọng AI, snapshot v2, lệnh RPC"| LK
+    OPS -->|"REST + SSE"| API
+    OPS --> HUB
+    OPS <-->|"operator-token, vào phòng"| LK
+    ADM -->|"REST"| API
+
+    LK <--> AG
+    AG --> BC --> ENG --> TL
+    AG -->|"STT, TTS"| BLAZE
+    AG -->|"câu ngoài luồng đặt xe"| GROQ
+    TL --> MAPS
+    API --> MAPS
+    MAPS --> GEO
+    TXT --> ENG
+    API --> TXT
+    TL --> DB
+    API --> DB
+```
+
+### 1.2 Một lượt thoại đặt xe
+
+Lõi hội thoại (`ConversationMachine`) quyết định bước tiếp theo và trả lời bằng câu mẫu. LLM của agent
+chỉ chạy khi lõi không nhận lượt đó (câu ngoài luồng đặt xe). Mọi lệnh bấm trên UI cũng là lệnh có kiểu
+mà server kiểm tra lại; trình duyệt không tự quyết định gì về cuộc đặt xe.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor K as Khách
+    participant W as web-v2 (use-livekit-call)
+    participant B as Backend
+    participant L as LiveKit
+    participant A as Worker: AloSMAgent
+    participant E as Engine (ConversationMachine)
+    participant T as EngineTools
+    participant S as Blaze STT/TTS
+
+    K->>W: Bấm gọi
+    W->>B: POST /sessions, POST /livekit/token
+    B-->>W: token + tên agent alosm-voice
+    W->>L: Vào room, bật mic
+    L->>A: Dispatch agent vào room
+    A-->>W: Lời chào + snapshot v2
+
+    K->>L: Nói "xe 4 chỗ từ VinUni tới Hồ Gươm"
+    L->>A: Audio
+    A->>S: Audio PCM 16 kHz
+    S-->>A: Transcript final
+    A->>E: Lượt thoại (đã chuẩn hóa độ tin cậy)
+    E->>T: Tìm địa điểm, tính tuyến, báo giá
+    T-->>E: Ứng viên có tọa độ, giá theo tuyến
+    E-->>A: Câu trả lời + trạng thái mới
+    A->>S: Văn bản cần đọc
+    S-->>A: Audio PCM 24 kHz
+    A-->>W: Giọng AI + snapshot v2 (bản đồ, giá, xe)
+
+    K->>W: Bấm "Xác nhận"
+    W->>A: RPC booking.confirm kèm fingerprint báo giá
+    A->>E: Xác nhận
+    E->>T: Tạo booking (idempotency key)
+    T->>B: Ghi quote + booking vào database
+    A-->>W: Snapshot v2 trạng thái BOOKED
+```
+
+Báo giá có `fingerprint` gắn với địa chỉ, tuyến, xe, số tiền và giờ đón. Đổi bất kỳ thứ nào thì xác nhận
+cũ bị từ chối. Router lỗi thì không có báo giá, thay vì báo số không ai đo.
+
+### 1.3 Chuyển cho tổng đài viên (HITL)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor K as Khách
+    participant A as Worker
+    participant DB as Database
+    participant H as Backend (hub + SSE)
+    actor O as Tổng đài viên
+    participant L as LiveKit
+
+    K->>A: "Cho tôi gặp người thật"
+    A->>DB: Tạo handoff pending (kèm snapshot + transcript đã che PII)
+    A-->>K: "Đã chuyển yêu cầu tới tổng đài viên"
+    O->>H: Mở console, SSE /hitl/stream
+    H-->>O: Snapshot hàng chờ
+    O->>H: POST /handoffs/{id}/accept (giữ ghế theo luật ghế)
+    O->>H: POST /livekit/operator-token
+    H-->>O: Token vào đúng room của khách
+    O->>L: Vào room
+    Note over A,L: Agent tắt audio vào/ra, AI im lặng
+    O-->>K: Nói chuyện, xem ngữ cảnh đặt xe, đặt xe thay khách
+    O->>H: POST /handoffs/{id}/resolve (lý do + ghi chú)
+```
+
+Giới hạn đã biết: worker và backend là hai process, mà hub SSE nằm trong process backend. Xem mục
+"Rủi ro đã biết" trong [docs/HAVEDONES.md](docs/HAVEDONES.md).
+
+### 1.4 Lõi dùng chung và các adapter
+
+`src/core` không import LiveKit, FastAPI hay SQLAlchemy (có test chặn). Mọi thứ bên ngoài đi qua các
+port; mỗi nơi chạy lõi (worker voice, chat text REST) tự cắm adapter của mình.
+
+```mermaid
+flowchart TB
+    subgraph CORE["src/core (thuần Python, không phụ thuộc hạ tầng)"]
+        direction TB
+        ENG["engine: ConversationMachine, policy, extraction, guardrails, schedule"]
+        DOM["domain: snapshot v2, trạng thái, địa chỉ, xe, giờ đón"]
+        CMD["commands: 10 lệnh UI có kiểu"]
+        PORTS["ports: Place, Route, Quote, Booking, Trip, HandoffQueue, ConversationSink"]
+    end
+
+    subgraph VOICE["src/voice_agent"]
+        RT["booking_core: runtime + LiveKitSink + RPC"]
+        BLZ["blaze: BlazeSTT, BlazeTTS"]
+        MF["model_factory: STT, LLM, TTS theo cấu hình"]
+    end
+
+    subgraph BACK["src/backend"]
+        GW["engine_tools + engine_gateway"]
+        TXS["engine_text_service"]
+        SVC["place, pricing, quote, booking, handoff services"]
+    end
+
+    ENG --> DOM
+    ENG --> PORTS
+    CMD --> DOM
+    RT -->|"cắm sink + RPC"| ENG
+    TXS -->|"cắm sink text"| ENG
+    GW -->|"hiện thực port"| PORTS
+    GW --> SVC
+    RT --> GW
+    MF --> BLZ
+```
+
+### 1.5 Vòng đời trạng thái đặt xe (snapshot v2)
+
+Trạng thái được suy ra thuần túy từ dữ liệu cuộc gọi và là thứ duy nhất frontend dùng để vẽ giao diện
+(topic `alosm.booking_state.v2`; topic v1 vẫn được phát song song cho tới khi bỏ).
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> COLLECTING: khách nêu điểm đón / điểm đến
+    COLLECTING --> QUOTED: đủ địa chỉ, xe, giờ đón và có báo giá
+    QUOTED --> AWAITING_CONFIRMATION: đọc lại chuyến, chờ xác nhận
+    AWAITING_CONFIRMATION --> COLLECTING: khách sửa thông tin
+    AWAITING_CONFIRMATION --> BOOKED: xác nhận đúng fingerprint
+    COLLECTING --> HANDOFF: yêu cầu người thật / không nghe rõ nhiều lần
+    QUOTED --> HANDOFF
+    AWAITING_CONFIRMATION --> HANDOFF
+    BOOKED --> ENDED
+    HANDOFF --> ENDED
+    COLLECTING --> ENDED: khách hủy
+```
+
+Sơ đồ rút gọn từ `snapshot_from_draft` / `snapshot_from_call`; mã nguồn là nơi xác nhận cuối cùng.
+
+## 2. Khởi động ứng dụng
+
+### 2.1 Yêu cầu
+
+- Python 3.12 và [uv](https://docs.astral.sh/uv/)
+- Node.js 22 trở lên và npm
+- FFmpeg/FFprobe (chỉ cần cho các script đo ASR)
+- `make` là tùy chọn. Windows không có sẵn `make`, nên mọi bước bên dưới đều có lệnh đầy đủ.
+
+### 2.2 Cài đặt (một lần)
 
 ```bash
 uv sync
-cp .env.example .env
-
+cp .env.example .env            # PowerShell: Copy-Item .env.example .env
 cd src/frontend
 npm ci
+cp .env.example .env.local      # PowerShell: Copy-Item .env.example .env.local
 ```
 
-Sau khi copy `.env`, chọn profile trong
-[`README.md`](README.md). Chỉ chạy
-`uv run alembic upgrade head` khi dùng profile development có database persistence;
-profile `APP_ENV=test` để smoke nhanh không cần migration.
+Không commit `.env` hay `.env.local`. Không đặt key hay secret vào biến `VITE_*` vì chúng nằm trong
+bundle của trình duyệt. Ngoại lệ duy nhất là `VITE_GOONG_MAPTILES_KEY`, một key bản đồ công khai, và
+phải giới hạn theo referrer trong dashboard Goong.
 
-Chạy hai terminal:
+### 2.3 Chọn một profile
 
-```bash
-# Terminal 1 — backend: http://localhost:8000
-uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+| Profile | Cần gì | Chạy được gì | Không chạy được |
+|---|---|---|---|
+| **A. Smoke, không key** | Không | Backend, đăng nhập, REST API, Swagger, frontend mở được | Cuộc gọi của khách (luôn đi qua LiveKit) |
+| **B. Dev với database** | SQLite (mặc định) hoặc Postgres | Dữ liệu lưu qua restart, đăng ký tài khoản, operator | Voice |
+| **C. Đầy đủ voice** | LiveKit, Blaze, Groq, (Goong), Postgres nên dùng | Toàn bộ luồng gọi, bản đồ, tổng đài | |
 
-# Terminal 2 — frontend: http://localhost:5173
-cd src/frontend
-npm run dev
-```
+Ở chế độ `http` (mặc định), màn gọi của khách luôn kết nối LiveKit. Muốn xem cuộc gọi, bạn cần profile C.
+Danh sách key và thứ tự lấy chúng nằm ở [docs/TASKS_NEED_REAL_KEYS.md](docs/TASKS_NEED_REAL_KEYS.md).
 
-Demo account chỉ dùng trực tiếp khi `APP_ENV=test`. Với durable development database,
-hãy đăng ký qua UI hoặc dùng account đã được seed trong database dev:
+### 2.4 Profile A: smoke không key
 
-```text
-Phone:    0901234567
-Password: Password123!
-```
-
-### Chạy LiveKit Voice Agent
-
-LiveKit runtime cần ba tiến trình; mỗi lệnh chạy trong một terminal riêng. Chỉ
-chạy một worker `alosm-voice` để tránh nhiều job test cùng tồn tại:
-
-```bash
-# Terminal 1 — FastAPI control/business plane
-make livekit-backend
-
-# Terminal 2 — native LiveKit AgentServer/AgentSession worker
-make livekit-worker
-
-# Terminal 3 — React dùng LiveKit useSession
-make livekit-frontend
-```
-
-Các lệnh trên chạy LiveKit voice và Core Agent text độc lập. Nếu lần đầu agent chưa
-tham gia do cold start/dispatch tạm thời, UI tự tạo lại đúng một cuộc gọi; nếu vẫn
-lỗi, nút **Tạo lại cuộc gọi** sẽ đóng LiveKit session cũ và tạo call ID, Room và
-agent dispatch mới.
-
-Để debug lỗi mất câu, ngắt giọng hoặc nhận sai địa điểm trong local test, chạy
-worker với native LiveKit event logging. Terminal vẫn hiện event ngắn và bản đầy đủ
-được lưu dạng JSONL trong `logs/livekit/`:
-
-```bash
-LIVEKIT_DEBUG_EVENT_LOG=true \
-LIVEKIT_DEBUG_TRANSCRIPTS=true \
-make livekit-worker
-```
-
-Transcript mặc định không được lưu; chỉ bật `LIVEKIT_DEBUG_TRANSCRIPTS=true` cho
-phiên local đã được phép debug. Logger không ghi raw audio, token, credential, tool
-arguments hoặc provider payload.
-
-### Quality gates trước khi mở PR
-
-Chạy cùng các gate như CI bằng một lệnh:
-
-```bash
-make ci-check
-```
-
-Backend phải đạt tối thiểu 60% line coverage và xuất `coverage.xml`. Frontend phải
-qua unit tests, lint và production build. CI chạy trên mọi push và pull request vào
-`main`/`develop`; staging chỉ deploy commit `develop` sau khi workflow CI của chính
-commit đó thành công.
-
-## 2. Environment variables
-
-Copy `.env.example` thành `.env`; không commit secret.
-
-| Biến | Khi nào cần | Giá trị/vai trò |
-|---|---|---|
-| `APP_ENV` | Luôn có | `development`, `test` hoặc `production` |
-| `DATABASE_URL` | Luôn có | SQLite local hoặc PostgreSQL runtime URL |
-| `DATABASE_URL_MIGRATIONS` | Supabase/PostgreSQL | Connection riêng cho Alembic |
-| `AGENT_LLM_ENABLED` | Chat/booking qua LLM | Mặc định `false`; bật khi đã có provider key |
-| `AGENT_LLM_MODEL` | Chat/booking qua LLM | Model hỗ trợ tool calling |
-| `AGENT_LLM_BASE_URL` | LLM | OpenAI endpoint hoặc OpenRouter endpoint |
-| `OPENAI_API_KEY` | Core Agent hoặc LiveKit provider OpenAI | Không thay thế bằng OpenRouter key |
-| `OPENROUTER_API_KEY` | LLM/rewrite qua OpenRouter | Chỉ dùng với `openrouter.ai` base URL |
-| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Voice realtime | Cùng một LiveKit project |
-| `LIVEKIT_STT_*`, `LIVEKIT_LLM_*`, `LIVEKIT_TTS_*` | Voice model | Provider/model cho worker LiveKit |
-| `QUOTE_SIGNING_KEY` | Durable quote | Secret tối thiểu 32 ký tự |
-| `FIELD_ENCRYPTION_KEY` | 2FA fields | Secret tối thiểu 32 ký tự |
-| `VITE_API_URL` | Frontend deploy khác origin | Mặc định `http://localhost:8000` |
-
-### OpenRouter cho Core Agent text
+Đặt trong `.env`:
 
 ```env
-OPENROUTER_API_KEY=...
-AGENT_LLM_ENABLED=true
-AGENT_LLM_BASE_URL=https://openrouter.ai/api/v1
-AGENT_LLM_MODEL=openai/gpt-5.6-luna-pro
+APP_ENV=test
+AGENT_LLM_ENABLED=false
 ```
 
-### Database
+`APP_ENV=test` dùng adapter in-memory (mất dữ liệu khi restart) và có sẵn tài khoản khách
+`0901234567` / `Password123!`. Không cần chạy migration.
 
-Local không cần Supabase:
+### 2.5 Profile B: dev có database
 
-```env
-DATABASE_URL=sqlite:///./data/app.db
-```
+Với `APP_ENV=development`, backend tự tạo schema (`create_all`) khi khởi động. Mặc định dùng
+`sqlite:///./data/app.db`, không cần cài gì thêm. Tài khoản demo không tự được seed: hãy tạo tài khoản
+như mục 2.8.
 
-Với Supabase, project này dùng transaction pooler cho app và direct/session connection cho migration:
+Để dùng PostgreSQL (nên dùng khi kiểm chứng persistence thật, ví dụ Supabase), đặt hai URL riêng rồi
+chạy migration:
 
 ```env
 DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<POOLER_HOST>:5432/postgres
 DATABASE_URL_MIGRATIONS=postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres
 ```
 
-Direct connection thường cần IPv6; lấy đúng URL từ nút **Connect** trong Supabase Dashboard. Không đưa database password hoặc service-role key vào frontend. Chi tiết: [`docs/verification/database.md`](docs/verification/database.md) và [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
+```bash
+uv run alembic upgrade head     # đầu chuỗi hiện tại: 0009_runtime_settings
+```
 
-Tạo hai application secrets độc lập:
+- Không chạy migration qua transaction pooler. Dùng direct hoặc session URL cho `DATABASE_URL_MIGRATIONS`.
+- `alembic upgrade head` **không chạy được trên một SQLite mới** (migration `0003` thêm ràng buộc ngoài
+  batch mode). Đây là giới hạn đã biết; với SQLite hãy để backend tự tạo schema như trên.
+- Database đã chạy chuỗi migration cũ sẽ được tự đổi id trong `alembic_version` khi chạy lệnh trên.
+  Chi tiết và bảng đối chiếu: [migrations/README.md](migrations/README.md).
+
+### 2.6 Profile C: đầy đủ voice
+
+Điền các biến sau vào `.env` (tên đầy đủ và giá trị mặc định có trong `.env.example`):
+
+| Nhóm | Biến | Ghi chú |
+|---|---|---|
+| LiveKit | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Cùng một LiveKit project cho backend và worker |
+| STT + TTS | `LIVEKIT_STT_PROVIDER=blaze`, `LIVEKIT_TTS_PROVIDER=blaze`, `BLAZE_API_BASE_URL`, `BLAZE_API_TOKEN`, `BLAZE_TTS_MODEL`, `BLAZE_SPEAKER_ID` | Cấu hình giống nguyên mẫu ViOla; lấy giá trị từ `.env` của ViOla |
+| LLM | `LIVEKIT_LLM_PROVIDER=groq`, `GROQ_API_KEY` | Mặc định model `llama-3.3-70b-versatile` qua endpoint tương thích OpenAI |
+| Lõi đặt xe | `BOOKING_CORE=core` | `legacy` quay về `BookingTask` cũ; `shadow` chỉ ghi chênh lệch |
+| Địa chỉ + tuyến | `GEOCODING_PROVIDER=goong,gogoduk,nominatim`, `ROUTING_PROVIDER=goong,osrm`, `GOONG_API_KEY`, `GOGODUK_API_KEY` | Mỗi danh sách là chuỗi fail-over, mục đầu ưu tiên. Mặc định (`nominatim`, `osrm`) trỏ tới `localhost:8088` và `localhost:5000`, tức là phải tự dựng bằng `Docker/docker-compose.maps.yml` sau khi import dữ liệu OSM (`scripts/maps/`). Không có provider nào chạy thì `/ready` báo `not_configured`, địa chỉ không có tọa độ và lõi sẽ không cho đặt xe |
+| Bản đồ ở trình duyệt | `VITE_GOONG_MAPTILES_KEY` trong `src/frontend/.env.local` | Key công khai, giới hạn theo referrer |
+| Bảo mật | `QUOTE_SIGNING_KEY`, `FIELD_ENCRYPTION_KEY` | Mỗi cái tối thiểu 32 ký tự; tạo bằng lệnh bên dưới |
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-## 3. Sample queries
+Có thể thay từng thành phần bằng provider khác: STT `livekit` (Deepgram) / `elevenlabs` / `google`,
+LLM `livekit` / `openai`, TTS `google` / `openai` / `livekit`. Điền khối cấu hình tương ứng trong
+`.env.example`.
 
-Happy path Hà Nội hiện yêu cầu chọn candidate cụ thể cho VinUni và Hồ Gươm:
+### 2.7 Chạy ba tiến trình
 
-```text
-User: Cho tôi xe 4 chỗ từ VinUni tới Hồ Gươm.
-User: Tôi chọn Cổng chính VinUni.
-User: Tôi chọn Bưu điện Hà Nội.
-User: Đúng, tôi xác nhận đặt chuyến này.
-```
+Mở ba terminal, tất cả bắt đầu từ thư mục gốc của repo. Chỉ chạy **một** worker `alosm-voice`.
 
-Các câu thử Voice rewrite:
+| # | Tiến trình | Lệnh | Địa chỉ |
+|---|---|---|---|
+| 1 | Backend | `uv run --python 3.12 uvicorn src.main:app --reload --host 0.0.0.0 --port 8000` | http://localhost:8000 (Swagger tại `/docs`) |
+| 2 | Voice worker | `uv run --python 3.12 python -m src.voice_agent.server dev --log-level INFO` | Không có cổng; kết nối ra LiveKit |
+| 3 | Frontend | `cd src/frontend && npm run dev` | http://127.0.0.1:5175 |
 
-```text
-Đón tôi ở Bình Yuni rồi đi Hồ Cương.
-Tôi chọn cổng thành cũng.       # khi Agent đang hỏi cổng VinUni
-Không, tôi muốn sửa điểm đến.
-```
+Lối tắt nếu có `make`: `make livekit-backend`, `make livekit-worker`, `make livekit-frontend`.
+Trên Windows, `start-dev.bat` mở sẵn cửa sổ backend và frontend; worker vẫn phải chạy riêng.
 
-API examples:
+Vite chuyển tiếp `/api`, `/health`, `/ready` và `/ws` sang `127.0.0.1:8000`, nên trình duyệt không gọi
+chéo origin. Chỉ đặt `VITE_API_BASE_URL=http://localhost:8000` khi đã thêm origin đó vào `CORS_ORIGINS`.
 
-```bash
-# Login
-curl -X POST http://localhost:8000/api/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"phone":"0901234567","password":"Password123!"}'
-
-# Text turn
-curl -X POST http://localhost:8000/api/v1/sessions/<SESSION_ID>/messages \
-  -H 'Authorization: Bearer <ACCESS_TOKEN>' \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"Cho tôi xe 4 chỗ từ VinUni tới Hồ Gươm","source":"TEXT"}'
-
-# Voice uses the LiveKit connection-details endpoint and native Room transport.
-```
-
-## 4. Tests và eval evidence
+Kiểm tra nhanh sau khi chạy:
 
 ```bash
-# Full backend/agent/voice suite
-uv run pytest -q
-uv run ruff check src tests eval_cases
+curl http://localhost:8000/health            # {"status":"ok",...}
+curl http://localhost:8000/ready             # database, cấu hình, nhà cung cấp maps
+curl http://localhost:8000/api/v1/status     # engine, livekit_configured, livekit_agent_name
+```
 
-# Frontend
+`livekit_configured` phải là `true` trước khi thử cuộc gọi. Worker khởi động đúng khi log hiện
+`registered worker` với agent `alosm-voice`.
+
+### 2.8 Tài khoản và vai trò
+
+Frontend không có màn đăng ký; vai trò do server quyết định và quyết định màn hình nào hiện ra.
+
+```bash
+# Khách: đọc phiên bản điều khoản rồi đăng ký
+curl http://localhost:8000/api/v1/policies/current          # lấy "catalog_version"
+curl -X POST http://localhost:8000/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"full_name":"Khach Demo","phone":"0912345678","password":"Password123!",
+       "accepted_terms_version":"<catalog_version>","accepted_privacy_version":"<catalog_version>"}'
+
+# Tổng đài viên (chỉ môi trường không phải production): 0900000001 / Operator123!
+uv run python -m scripts.seed_demo_operator
+```
+
+Tài khoản `ADMIN` không có script seed và không đăng ký được qua API; đặt `role = 'ADMIN'` trực tiếp
+trong bảng `users` của database dev. Admin dùng được API `/admin/runtime-settings/speech` và
+`/admin/speech/health`.
+
+### 2.9 Chạy thử một cuộc đặt xe
+
+1. Đăng nhập bằng tài khoản khách ở http://127.0.0.1:5175, cho phép microphone.
+2. Bấm gọi, rồi nói hoặc gõ: *"Cho tôi xe 4 chỗ từ VinUni tới Hồ Gươm"*. Chọn ứng viên cụ thể khi
+   trợ lý hỏi (ví dụ *"Cổng chính VinUni"*, *"Bưu điện Hà Nội"*), rồi bấm xác nhận.
+3. Để thử tổng đài: ở một cửa sổ khác đăng nhập tài khoản operator, rồi ở cuộc gọi của khách nói
+   *"Cho tôi gặp người thật"*.
+
+Nếu agent chưa vào phòng ở lần đầu (cold start), UI tự tạo lại đúng một cuộc gọi. Nếu vẫn lỗi, nút
+**Tạo lại cuộc gọi** đóng session cũ và tạo call ID, room và dispatch mới.
+
+Debug mất câu, ngắt giọng hay nhận sai địa điểm: chạy worker với log sự kiện LiveKit. Bản đầy đủ lưu
+dạng JSONL ở `logs/livekit/`.
+
+```bash
+LIVEKIT_DEBUG_EVENT_LOG=true LIVEKIT_DEBUG_TRANSCRIPTS=true \
+  uv run --python 3.12 python -m src.voice_agent.server dev --log-level INFO
+```
+
+Transcript mặc định không được lưu; chỉ bật cho phiên local đã được phép debug. Logger không ghi raw
+audio, token, credential, tool arguments hay provider payload.
+
+## 3. Biến môi trường chính
+
+| Biến | Khi nào cần | Vai trò |
+|---|---|---|
+| `APP_ENV` | Luôn có | `development`, `test` hoặc `production` |
+| `DATABASE_URL` | Luôn có | SQLite local hoặc PostgreSQL runtime URL |
+| `DATABASE_URL_MIGRATIONS` | Postgres/Supabase | Connection riêng cho Alembic |
+| `BOOKING_CORE` | Voice | `core` (mặc định), `shadow`, `legacy` |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Voice | Cùng một LiveKit project |
+| `LIVEKIT_STT_PROVIDER`, `LIVEKIT_TTS_PROVIDER`, `LIVEKIT_LLM_PROVIDER` | Voice | Mặc định `blaze`, `blaze`, `groq` |
+| `BLAZE_*`, `GROQ_API_KEY`, `GROQ_BASE_URL` | Voice | Chỉ nằm ở worker, không bao giờ để `VITE_` |
+| `GOONG_API_KEY`, `GOGODUK_API_KEY` | Địa chỉ/tuyến thật | Chỉ ở backend và worker |
+| `GEOCODING_PROVIDER`, `ROUTING_PROVIDER` | Maps | Chuỗi fail-over, ví dụ `goong,gogoduk,nominatim` và `goong,osrm` |
+| `NOMINATIM_BASE_URL`, `OSRM_BASE_URL` | Maps tự dựng | Mặc định `http://localhost:8088` và `http://localhost:5000` |
+| `GEOCODING_CACHE_TTL_SECONDS` | Maps | Thời gian nhớ kết quả tìm địa chỉ; `0` là tắt cache |
+| `QUOTE_SIGNING_KEY` | Báo giá bền | Secret tối thiểu 32 ký tự |
+| `FIELD_ENCRYPTION_KEY` | 2FA | Secret tối thiểu 32 ký tự |
+| `AGENT_LLM_ENABLED` | Chat text dùng LLM | Mặc định bật trong `.env.example`; đặt `false` khi smoke |
+| `VITE_API_MODE` | Frontend | `http` (mặc định) hoặc `fake` (prototype offline) |
+| `VITE_GOONG_MAPTILES_KEY` | Bản đồ production | Key công khai, giới hạn referrer |
+| `VITE_MAP_TILE_URL` | Bản đồ | Trống = OpenStreetMap, chỉ để phát triển |
+
+Tile công cộng của OSM và CARTO không được cấp phép cho production; dùng tile của app chủ hoặc Goong.
+Hướng dẫn database: [docs/verification/database.md](docs/verification/database.md).
+
+`APP_ENV=production` hiện cố ý **không** sẵn sàng: `production_readiness_errors()` luôn trả
+`DURABLE_SERVICE_PERSISTENCE_REQUIRED` cho tới khi migration live, kiểm chứng PostgreSQL, role tối thiểu
+quyền và gate nhiều instance hoàn tất. Không có biến môi trường nào bỏ qua được gate này.
+
+## 4. Kiểm tra chất lượng
+
+```bash
+make ci-check        # cùng các gate như CI
+```
+
+Nếu không có `make`, chạy tương đương:
+
+```bash
+uv run --python 3.12 ruff check src tests scripts eval_cases
+uv run --python 3.12 python -m compileall -q src tests scripts eval_cases
+uv run --python 3.12 python scripts/export_contract_schemas.py --check
+uv run --python 3.12 python scripts/check_module_length.py --strict
+uv run pytest -q --cov=src --cov-fail-under=60
+
 cd src/frontend
-npm run lint
-npm run build
+npm run lint && npm run test && npm run build
 ```
 
-Chạy 6 Agent workflow evals nhiều lượt và selected regression tests:
+- Backend phải đạt tối thiểu 60% line coverage. Frontend phải qua `tsc`, test và build.
+- Đổi snapshot hoặc lệnh UI thì chạy `make contracts` (hoặc `python scripts/export_contract_schemas.py`)
+  để sinh lại `contracts/*.schema.json`; test fail nếu schema lệch model.
+- Hai test chỉ fail trên máy Windows do dấu phân cách đường dẫn và độ phân giải đồng hồ:
+  `test_config` (`test_livekit_accepts_complete_native_pipeline_configuration`) và `test_observability`
+  (`test_console_log_labels_asr_tool_and_tts_with_safe_fields`). CI Linux không bị ảnh hưởng.
+- Eval hội thoại: `uv run python -m eval_cases.run_agent_workflow_evals`, kết quả ở
+  [eval_cases/](eval_cases/README.md). Đo geocoder: `python scripts/eval_geocoding.py` (cần key thật).
 
-```bash
-uv run python -m eval_cases.run_agent_workflow_evals
-```
-
-Kết quả tổng hợp nằm tại [`eval_cases/agent_workflow_eval_summary.json`](eval_cases/agent_workflow_eval_summary.json). Mỗi case có một JSON riêng ghi toàn bộ lượt user/agent, semantic decision, backend tool call và state sau lượt đó trong [`eval_cases/results/`](eval_cases/results/). Các case gồm happy path, đổi điểm đón, đổi điểm đến, đổi loại xe, yêu cầu ngoài phạm vi và handoff tổng đài viên. Xem [`eval_cases/README.md`](eval_cases/README.md) để tái chạy evidence.
-
-Các eval dùng scripted semantic decisions để tái lập nhưng vẫn chạy production Agent/state machine/backend tools ở chế độ in-memory; không gọi provider thật và không cần API key.
-
-## 5. Project layout
+## 5. Cấu trúc thư mục
 
 | Thư mục | Nội dung |
 |---|---|
-| `src/frontend/` | React Login, Homepage và Assistant popup |
-| `src/backend/` | FastAPI routes, services, repositories và provider adapters |
-| `src/agents/` | Core Agent model/tool loop, typed state và guardrails |
-| `src/voice_agent/` | LiveKit AgentSession, booking tools, persistence và handoff |
-| `migrations/` | Alembic migrations |
-| `data/gazetteer/` | Hà Nội places, ASR aliases và landmark candidates |
-| `eval_cases/` | Reproducible MVP evaluation và JSON evidence |
-| `docs/` | Architecture, runtime contracts và operations guides |
+| `src/core/` | Lõi đặt xe thuần Python: engine (ViOla), snapshot v2, lệnh UI, ports, NLU |
+| `src/voice_agent/` | LiveKit worker: agent, `booking_core`, `blaze`, `model_factory`, lifecycle, tools, speech settings |
+| `src/backend/` | FastAPI: routes, services, repositories, `maps`, `hitl`, adapter của engine |
+| `src/frontend/` | `web-v2` (ViOla): màn khách, tổng đài viên, admin; Vite + React 19 + MapLibre |
+| `OlaSM/` | ViOla ở dạng submodule, chỉ để tham khảo; runtime không phụ thuộc vào nó |
+| `migrations/` | Alembic, chuỗi tuyến tính `0001` đến `0009` |
+| `contracts/` | JSON Schema sinh từ model snapshot và lệnh UI |
+| `data/gazetteer/` | Địa điểm Hà Nội, alias ASR và landmark |
+| `datasets/`, `benchmarks/` | Corpus địa chỉ 135 câu và bộ đo |
+| `eval_cases/` | Eval hội thoại tái lập và bằng chứng JSON |
+| `Docker/` | Dockerfile và các file compose |
+| `docs/` | Kiến trúc, runtime contract, vận hành; tài liệu cũ ở `docs/archive/` |
