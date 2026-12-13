@@ -493,6 +493,95 @@ async def test_estimate_fare_atomically_starts_confirmation(
     )
 
 
+class _ForbiddenQuoteService:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def estimate(self, **_: object) -> QuoteSnapshot:
+        self.calls += 1
+        raise AssertionError("quote must not be written while persistence is disabled")
+
+
+class _ForbiddenBookingService:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def create(self, **_: object) -> object:
+        self.calls += 1
+        raise AssertionError("booking must not be written while persistence is disabled")
+
+
+def _complete_userdata_without_persistence() -> AloSMSessionData:
+    userdata = AloSMSessionData(
+        app_session_id="session",
+        call_id="call",
+        user_id="user",
+        participant_identity="participant",
+    )
+    userdata.persistence_enabled = False
+    pickup = PlaceCandidate(place_id="pickup", display_name="Cổng chính VinUni", address="Gia Lâm", provider="test")
+    destination = PlaceCandidate(
+        place_id="destination", display_name="Bưu điện Hà Nội", address="Hoàn Kiếm", provider="test"
+    )
+    draft = userdata.booking_draft
+    draft.set_candidates("pickup", "VinUni", [pickup])
+    draft.select_place("pickup", pickup.place_id)
+    draft.set_candidates("destination", "Bưu điện Hà Nội", [destination])
+    draft.select_place("destination", destination.place_id)
+    draft.set_vehicle_type("CAR_4")
+    return userdata
+
+
+@pytest.mark.asyncio
+async def test_estimate_fare_fails_closed_when_persistence_is_disabled() -> None:
+    userdata = _complete_userdata_without_persistence()
+    quotes = _ForbiddenQuoteService()
+    task = BookingTask(quotes=quotes, state_store=EphemeralVoiceStateStore())
+    context = SimpleNamespace(userdata=userdata, session=object(), disallow_interruptions=lambda: None)
+
+    with pytest.raises(ToolError, match="SESSION_PERSISTENCE_UNAVAILABLE"):
+        await BookingTask.estimate_fare._func(task, context)
+
+    assert quotes.calls == 0
+    assert userdata.booking_draft.quote is None
+    assert userdata.last_failure is not None
+    assert userdata.last_failure.fallback_action == "handoff"
+    assert userdata.last_failure.retryable is False
+
+
+@pytest.mark.asyncio
+async def test_create_booking_fails_closed_when_persistence_is_disabled() -> None:
+    userdata = _complete_userdata_without_persistence()
+    bookings = _ForbiddenBookingService()
+    task = BookingTask(bookings=bookings, state_store=EphemeralVoiceStateStore())
+    context = SimpleNamespace(userdata=userdata, session=object(), disallow_interruptions=lambda: None)
+
+    with pytest.raises(ToolError, match="SESSION_PERSISTENCE_UNAVAILABLE"):
+        await BookingTask.create_booking._func(task, context)
+
+    assert bookings.calls == 0
+    assert userdata.booking_draft.booking is None
+    assert userdata.lifecycle_status == "active"
+
+
+@pytest.mark.asyncio
+async def test_quote_refresh_is_skipped_when_persistence_is_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    userdata = _complete_userdata_without_persistence()
+    quotes = _ForbiddenQuoteService()
+    task = BookingTask(quotes=quotes, state_store=EphemeralVoiceStateStore())
+    monkeypatch.setattr(booking_module, "publish_booking_state", _noop_publish)
+    context = SimpleNamespace(userdata=userdata, session=object(), disallow_interruptions=lambda: None)
+
+    refreshed = await task._refresh_quote_after_change(context)
+
+    assert refreshed is None
+    assert quotes.calls == 0
+    assert userdata.last_failure is not None
+    assert userdata.last_failure.fallback_action == "handoff"
+
+
 @pytest.mark.asyncio
 async def test_duplicate_confirmation_is_idempotent_before_booking_creation(
     monkeypatch: pytest.MonkeyPatch,

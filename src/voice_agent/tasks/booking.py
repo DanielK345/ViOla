@@ -1010,6 +1010,12 @@ def _booking_confirmation_prompt(draft: BookingDraft) -> str:
     )
 
 
+_PERSISTENCE_UNAVAILABLE_SPOKEN = (
+    "Hiện hệ thống chưa lưu được phiên đặt xe nên chưa thể tính giá hay đặt chuyến. "
+    "Mình sẽ chuyển bạn cho tổng đài viên hỗ trợ nhé."
+)
+
+
 class BookingTask(AgentTask[BookingOutcome]):
     """Collect and validate one booking while preserving the single AloSM persona."""
 
@@ -1128,6 +1134,16 @@ class BookingTask(AgentTask[BookingOutcome]):
         self._raise_if_stale_booking_change(change_token)
         draft = userdata.booking_draft
         response = followup
+        if (
+            response is None
+            and draft.pickup is not None
+            and draft.destination is not None
+            and draft.vehicle_type is not None
+            and self._persistence_unavailable(userdata)
+        ):
+            # Fail closed: do not create a quote row that the session state
+            # cannot reference. The customer is told the truth instead.
+            response = f"{acknowledgement} {_PERSISTENCE_UNAVAILABLE_SPOKEN}"
         if (
             response is None
             and draft.pickup is not None
@@ -1537,6 +1553,11 @@ class BookingTask(AgentTask[BookingOutcome]):
         draft = self._draft(context)
         if draft.pickup is None or draft.destination is None or draft.vehicle_type is None:
             return None
+        if self._persistence_unavailable(context.userdata):
+            # Callers treat None as "quote not refreshed"; estimate_fare then
+            # reports the unavailable state explicitly instead of writing.
+            await self._commit(context)
+            return None
         async with context.with_filler(
             "Đang tính lại báo giá, bạn chờ một chút nhé.",
             delay=0.8,
@@ -1560,6 +1581,29 @@ class BookingTask(AgentTask[BookingOutcome]):
             context.userdata.clear_failure()
             await self._commit(context)
             return quote
+
+    def _persistence_unavailable(self, userdata: AloSMSessionData) -> bool:
+        """Return True and record a handoff failure when session state is not durable.
+
+        Quote and booking rows are written through their own repositories, while
+        ``DatabaseVoiceStateStore.save`` is a no-op once persistence is disabled
+        (restore timeout, ended session, or existing booking). Writing them anyway
+        leaves rows that no session state references, so those writes fail closed.
+        """
+
+        if userdata.persistence_enabled:
+            return False
+        userdata.record_failure(
+            "SESSION_RECOVERY_FAILED",
+            "Phiên đặt xe chưa được lưu bền vững nên không thể tạo báo giá hoặc đặt chuyến.",
+            retryable=False,
+            fallback_action="handoff",
+        )
+        return True
+
+    def _require_durable_state(self, context: RunContext[AloSMSessionData]) -> None:
+        if self._persistence_unavailable(context.userdata):
+            raise ToolError("SESSION_PERSISTENCE_UNAVAILABLE")
 
     async def _commit(self, context: RunContext[AloSMSessionData]) -> None:
         commit_started = time.perf_counter()
@@ -1887,6 +1931,7 @@ class BookingTask(AgentTask[BookingOutcome]):
             and draft.confirmation_fingerprint == draft.quote.fingerprint
         ):
             return _booking_confirmation_prompt(draft)
+        self._require_durable_state(context)
         try:
             quote = await self._quotes.estimate(
                 user_id=context.userdata.user_id,
@@ -1979,6 +2024,9 @@ class BookingTask(AgentTask[BookingOutcome]):
         # while this very short demo operation is being committed.
         context.disallow_interruptions()
         draft = self._draft(context)
+        existing_booking = draft.booking
+        if existing_booking is None or existing_booking.status == "CANCELLED":
+            self._require_durable_state(context)
         async with context.with_filler(
             "Đang hoàn tất đặt chuyến, bạn chờ một chút nhé.",
             delay=0.8,
