@@ -40,10 +40,6 @@ Khách nói (hoặc gõ) điểm đón, điểm đến, loại xe, giờ đón; 
 tuyến đo được và chỉ đặt xe sau khi khách xác nhận. Khi trợ lý không xử lý được, cuộc gọi chuyển cho
 tổng đài viên (HITL).
 
-Đọc tiếp: [docs/README.md](docs/README.md) · [docs/LIVEKIT_TEAM_SETUP.md](docs/LIVEKIT_TEAM_SETUP.md) ·
-[docs/PROJECT_SOURCE_OF_TRUTH.md](docs/PROJECT_SOURCE_OF_TRUTH.md) ·
-[docs/PROJECT_SYSTEM_SPECIFICATION.md](docs/PROJECT_SYSTEM_SPECIFICATION.md)
-
 ## 1. Kiến trúc
 
 ### 1.1 Toàn cảnh
