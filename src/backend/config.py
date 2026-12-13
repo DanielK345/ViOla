@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -73,13 +73,25 @@ class Settings(BaseSettings):
     maps_api_key: str = ""  # Not required for self-hosted Nominatim/OSRM
     maps_base_url: str = ""
 
-    # Geocoding
+    # Geocoding. A comma-separated list is a fail-over chain, first entry first:
+    # "goong,gogoduk,nominatim". Known names: nominatim, goong, gogoduk.
     geocoding_provider: str = "nominatim"
     nominatim_base_url: str = "http://localhost:8088"
+    # Remember search answers for this long; 0 turns the cache off.
+    geocoding_cache_ttl_seconds: float = Field(default=0.0, ge=0)
+    geocoding_cache_max_entries: int = Field(default=512, ge=1)
 
-    # Routing
+    # Routing. Same chain syntax: "goong,osrm". Known names: osrm, goong.
     routing_provider: str = "osrm"
     osrm_base_url: str = "http://localhost:5000"
+
+    # Key-based providers. Keys live on the backend and the worker only; they must
+    # never appear in a VITE_* variable (a test guards this).
+    goong_api_key: SecretStr = SecretStr("")
+    goong_base_url: str = ""
+    gogoduk_api_key: SecretStr = SecretStr("")
+    gogoduk_base_url: str = ""
+    gogoduk_max_concurrency: int = Field(default=4, ge=1, le=20)
 
     # Search / display
     map_country_code: str = "vn"
@@ -113,6 +125,15 @@ class Settings(BaseSettings):
             errors.append("QUOTE_SIGNING_KEY_REQUIRED")
         if len(self.field_encryption_key) < 32:
             errors.append("FIELD_ENCRYPTION_KEY_REQUIRED")
+        chain = {
+            name.strip().lower()
+            for name in (*self.geocoding_provider.split(","), *self.routing_provider.split(","))
+            if name.strip()
+        }
+        if "goong" in chain and not self.goong_api_key.get_secret_value().strip():
+            errors.append("GOONG_API_KEY_REQUIRED")
+        if "gogoduk" in chain and not self.gogoduk_api_key.get_secret_value().strip():
+            errors.append("GOGODUK_API_KEY_REQUIRED")
         origins = {origin.strip() for origin in self.cors_origins.split(",") if origin.strip()}
         if not origins or "*" in origins:
             errors.append("CORS_ORIGINS_MUST_BE_EXPLICIT")
