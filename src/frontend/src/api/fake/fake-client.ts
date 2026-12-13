@@ -9,6 +9,7 @@ import type {
   OperatorPresence,
   QueueEntry,
   ShiftSummary,
+  TranscriptEntry,
   VehicleOption,
 } from '@/lib/types'
 import { ApiError, type ApiClient, type CallLogFilter } from '../contracts'
@@ -165,6 +166,12 @@ export function createFakeApiClient(): ApiClient {
 
     async createConversationSession() {
       throw new ApiError('UNAVAILABLE', 'Chế độ ngoại tuyến không hỗ trợ cuộc gọi máy chủ.')
+    },
+    async createLiveKitToken() {
+      throw new ApiError('UNAVAILABLE', 'LiveKit chỉ khả dụng khi kết nối máy chủ ViOla.')
+    },
+    async createOperatorLiveKitToken() {
+      throw new ApiError('UNAVAILABLE', 'LiveKit chỉ khả dụng khi kết nối máy chủ ViOla.')
     },
     async startConversation() {
       throw new ApiError('UNAVAILABLE', 'Chế độ ngoại tuyến không hỗ trợ cuộc gọi máy chủ.')
@@ -358,6 +365,51 @@ export function createFakeApiClient(): ApiClient {
       const entry = getState().queue.find((item) => item.id === entryId)
       if (!entry) throw new ApiError('NOT_FOUND', 'Không tìm thấy cuộc gọi trong hàng chờ.')
       return entry
+    },
+
+    async listHandoffMessages(entryId) {
+      const entry = await this.getQueueEntry(entryId)
+      return entry.payload.transcript.filter((message) => message.role === 'customer' || message.role === 'operator')
+    },
+
+    async sendHandoffMessage(entryId, text) {
+      const entry = await this.getQueueEntry(entryId)
+      if (entry.status === 'RESOLVED' || entry.status === 'ABANDONED') {
+        throw new ApiError('CONFLICT', 'Cuộc trò chuyện đã kết thúc.')
+      }
+      const message: TranscriptEntry = {
+        id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        role: 'operator', text: text.trim(), at: Date.now(), final: true,
+      }
+      mutate((draft) => {
+        const current = draft.queue.find((item) => item.id === entryId)
+        current?.payload.transcript.push(message)
+      })
+      return message
+    },
+
+    async quoteHandoffFare(_id, pickup, destination, vehicleId) {
+      const fare = await this.quoteFare(pickup, destination, vehicleId)
+      return { quoteId: `fake-${pickup.id}-${destination.id}-${vehicleId}`, fare }
+    },
+
+    async createHandoffBooking(entryId, input, idempotencyKey) {
+      const booking = await this.createBooking(input, idempotencyKey)
+      mutate((draft) => {
+        const entry = draft.queue.find((item) => item.id === entryId)
+        if (!entry) return
+        entry.status = 'RESOLVED'
+        entry.resolvedAt = Date.now()
+        entry.outcome = {
+          bookingId: booking.id,
+          vehicleLabel: booking.vehicleLabel,
+          fareAmount: booking.fare.amount,
+          pickupAddress: booking.pickup.displayAddress,
+          destinationAddress: booking.destination.displayAddress,
+          bookedByOperator: 'Operator',
+        }
+      })
+      return booking
     },
 
     async acceptQueueEntry(entryId, operatorName) {

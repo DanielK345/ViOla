@@ -250,6 +250,7 @@ export interface HandoffProgress {
   /** Operator display name, never the employee id. */
   acceptedBy?: string | null
   acceptedAt?: number | null
+  outcome?: HandoffOutcome | null
 }
 
 /**
@@ -262,6 +263,7 @@ export interface HandoffProgress {
  */
 export interface HandoffOutcome {
   bookingId: string
+  vehicleId?: string | null
   vehicleLabel: string
   fareAmount: number
   pickupAddress: string

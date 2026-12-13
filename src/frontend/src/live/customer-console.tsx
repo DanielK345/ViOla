@@ -5,7 +5,6 @@ import { AddressSearchDialog } from '../components/address-search-dialog'
 import { AppLayout } from '../components/AppLayout'
 import { EndCallDialog } from '../components/end-call-dialog'
 import { WebLayout } from '../components/WebLayout'
-import { useAuth } from '@/auth/auth-context'
 import { evaluateBookingReadiness } from '@/lib/booking-guard'
 import { DECLINE_END_CALL } from '@/lib/call-copy'
 import { isOfflineMode } from '@/lib/config'
@@ -71,18 +70,16 @@ export function CustomerConsole({
   // there is nothing to cut.
   const mic = useMicLevel(call.sendAudio, () => call.bargeIn())
 
-  const { user } = useAuth()
   // Same handoff a voice call rides on top of — a queue entry only exists
   // once the AI side has escalated, and only once accepted (`chatConnected`,
   // `HUMAN_ACTIVE`) is there an operator on the other end to actually call.
   // `handoff` is populated slightly ahead of `chatConnected` (P2.7); using
   // the same flag `layoutProps.chat` already gates on keeps "can chat" and
   // "can call" answering the identical question, not two that can disagree.
-  const voiceCall = useVoiceCall(
-    call.chatConnected ? (call.handoff?.queueEntryId ?? null) : null,
-    user?.token ?? null,
-    'customer',
-  )
+  // The customer already owns the LiveKit room used by the voice agent. An
+  // accepted operator joins that same room; opening a second customer call
+  // would create a duplicate participant and agent dispatch.
+  const voiceCall = useVoiceCall(null, null, 'customer')
 
   // The STT capture above (`mic`) and a voice call's own microphone track
   // are two independent `getUserMedia()` calls for the same physical
@@ -98,8 +95,8 @@ export function CustomerConsole({
   // (`chatConnected` implies `HUMAN_ACTIVE`), so nothing is lost releasing
   // it this early.
   useEffect(() => {
-    if (call.chatConnected) mic.stop()
-  }, [call.chatConnected, mic.stop])
+    if ((!isOfflineMode && call.connected) || call.chatConnected) mic.stop()
+  }, [call.chatConnected, call.connected, mic.stop])
 
   const voiceCallForUi = useMemo(
     () => ({
@@ -172,10 +169,11 @@ export function CustomerConsole({
   //
   // `idle`/`ended`/`failed` là ba trạng thái không có track nào — mọi trạng
   // thái còn lại đều đã mở micro cho cuộc gọi.
-  const voiceLegOpen =
-    voiceCall.state !== 'idle' && voiceCall.state !== 'ended' && voiceCall.state !== 'failed'
+  const voiceLegOpen = !isOfflineMode
+    ? call.connected
+    : voiceCall.state !== 'idle' && voiceCall.state !== 'ended' && voiceCall.state !== 'failed'
   const listening = voiceLegOpen
-    ? !voiceCall.localMuted
+    ? !call.microphoneMuted
     : mic.permission === 'granted' && !mic.muted
 
   const booking = bookingStateFrom({
@@ -193,7 +191,7 @@ export function CustomerConsole({
     listening,
     liveTranscript: call.liveTranscript,
     lastAgentLine: lastAgentLineOf(call.transcript),
-    micLevel: mic.level,
+    micLevel: call.microphoneLevel ?? mic.level,
   })
 
   // The same guard the gateway applies, asked here only so the button can say
@@ -217,7 +215,10 @@ export function CustomerConsole({
     // đây là đường duy nhất và nó phải sạch. `hangup` tự bỏ qua khi không có
     // cuộc gọi nào.
     voiceCall.hangup()
-    await call.endCall(snapshot.status === 'COMPLETED' ? 'AI_COMPLETED' : 'FAILED')
+    const outcome = call.booking?.bookedBy === 'operator'
+      ? 'HITL_COMPLETED'
+      : snapshot.status === 'COMPLETED' ? 'AI_COMPLETED' : 'FAILED'
+    await call.endCall(outcome)
     mic.stop()
     onEnded()
   }, [call, demo, mic, onEnded, snapshot.status, voiceCall])
@@ -276,7 +277,8 @@ export function CustomerConsole({
     },
     onQuickSay: (phrase: string) => void call.submitUtterance(phrase),
     onToggleMic: () => {
-      if (voiceLegOpen) voiceCall.toggleMute()
+      if (!isOfflineMode && call.connected) call.setMicrophoneMuted?.(!call.microphoneMuted)
+      else if (voiceLegOpen) voiceCall.toggleMute()
     },
     onToggleAudio: () => call.setAudioMuted(!call.audioMuted),
     onOpenManualModal: (kind: 'pickup' | 'destination') => setDialogFor(kind),
@@ -284,8 +286,8 @@ export function CustomerConsole({
     onResetRide: () => setEndPending(true),
     onManualTextSubmit: (text: string) => void call.submitUtterance(text),
     onTransferToDispatcher: () => void call.escalate('CUSTOMER_REQUESTED'),
-    // Keep the composer out of the AI path once a handoff starts. P-160
-    // returns the transcript snapshot but does not expose operator chat yet.
+    // Customer messages can queue while the handoff waits, then continue in
+    // the same chat after an operator accepts it.
     chat:
       call.handoff
         ? {
@@ -294,8 +296,10 @@ export function CustomerConsole({
             ),
             onSend: (text: string) => void call.sendChatMessage(text),
             closed: call.chatClosed,
-            available: false,
-            emptyHint: 'Yêu cầu đã chuyển. API P-160 chưa hỗ trợ chat với tổng đài viên.',
+            available: call.chatAvailable ?? call.chatConnected,
+            emptyHint: call.chatConnected
+              ? 'Tin nhắn của anh/chị sẽ hiện tại đây.'
+              : 'Tin nhắn sẽ được gửi đến tổng đài viên khi họ nhận cuộc gọi.',
           }
         : undefined,
     // P-160 exposes handoff status but no customer queue position.
@@ -305,17 +309,21 @@ export function CustomerConsole({
     // có cuộc gọi tới (chuông, nhận/từ chối, đồng hồ) — `canCall=false` chỉ ẩn
     // đúng nút «Bắt đầu gọi» ở trạng thái nghỉ.
     voiceCallAvailable: false,
-    voiceInputAvailable: false,
+    voiceInputAvailable: !isOfflineMode && call.connected,
   }
 
-  const map = (
-    <LiveTripMap pickup={snapshot.pickup.selected} destination={snapshot.destination.selected} />
-  )
+  const mapPickup = call.booking?.bookedBy === 'operator'
+    ? (call.booking.pickup.lat === 0 && call.booking.pickup.lng === 0 ? null : call.booking.pickup)
+    : (snapshot.pickup.selected?.lat === 0 && snapshot.pickup.selected.lng === 0 ? null : snapshot.pickup.selected)
+  const mapDestination = call.booking?.bookedBy === 'operator'
+    ? (call.booking.destination.lat === 0 && call.booking.destination.lng === 0 ? null : call.booking.destination)
+    : (snapshot.destination.selected?.lat === 0 && snapshot.destination.selected.lng === 0 ? null : snapshot.destination.selected)
+  const map = <LiveTripMap pickup={mapPickup} destination={mapDestination} />
   // The phone frame's map strip is a fixed-height box, not a flex column.
   const phoneMap = (
     <LiveTripMap
-      pickup={snapshot.pickup.selected}
-      destination={snapshot.destination.selected}
+      pickup={mapPickup}
+      destination={mapDestination}
       fill
     />
   )
@@ -330,14 +338,26 @@ export function CustomerConsole({
             <code>VITE_API_MODE=http</code>.
           </Alert>
         )}
-        {!isOfflineMode && (
-          <Alert tone="warn" title="Màn hình đang dùng hội thoại văn bản của P-160">
-            API session đã kết nối với backend. Luồng micro và gọi trực tiếp cần LiveKit client; trong lúc này hãy gửi nội dung qua ô nhập văn bản.
-          </Alert>
-        )}
         {call.connectionError && (
           <Alert tone="danger" title="Mất kết nối tới máy chủ">
             {call.connectionError}
+          </Alert>
+        )}
+        {call.audioPlaybackBlocked && (
+          <Alert
+            tone="warn"
+            title="Trình duyệt đang chặn âm thanh cuộc gọi"
+            action={
+              <button
+                type="button"
+                onClick={() => void call.resumeAudioPlayback?.().catch(() => {})}
+                className="cursor-pointer rounded-lg px-2 py-1 text-[0.78rem] font-bold underline"
+              >
+                Bật âm thanh
+              </button>
+            }
+          >
+            Bật âm thanh để nghe ViOla và tổng đài viên.
           </Alert>
         )}
         {call.serviceError && (

@@ -66,6 +66,20 @@ export function locationFromSlot(slot: AddressSlot): LocationPoint | null {
   }
 }
 
+function locationFromBooking(candidate: Booking['pickup']): LocationPoint {
+  return {
+    id: candidate.id,
+    name: candidate.displayAddress,
+    address: candidate.displayAddress,
+    wardDistrictCity: [candidate.ward, candidate.district, candidate.city]
+      .filter((part): part is string => Boolean(part))
+      .join(' · '),
+    status: 'ok',
+    lat: candidate.lat,
+    lng: candidate.lng,
+  }
+}
+
 /**
  * Vietnamese for the number of seats, because that is what a customer says.
  * Anything unmapped falls back to the label the server gave.
@@ -158,8 +172,8 @@ export function bookingStateFrom({
     stage: milestoneOf(snapshot),
     statusLabel: CALL_STATUS_LABEL[snapshot.status],
     isCompleted: snapshot.status === 'COMPLETED',
-    pickup: locationFromSlot(snapshot.pickup),
-    destination: locationFromSlot(snapshot.destination),
+    pickup: booking ? locationFromBooking(booking.pickup) : locationFromSlot(snapshot.pickup),
+    destination: booking ? locationFromBooking(booking.destination) : locationFromSlot(snapshot.destination),
     // -1, not 0, while the customer has not chosen: folding "none" onto the
     // first car had the selector draw «Xe 4 chỗ» as picked before anyone said
     // it, and a screen that shows a choice nobody made is a screen the customer

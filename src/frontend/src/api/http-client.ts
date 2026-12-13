@@ -28,6 +28,7 @@ import {
 
 let activeSessionId: string | null = null
 const issuedQuotes = new Map<string, { quoteId: string; fare: FareQuote }>()
+const handoffQuotes = new Map<string, { quoteId: string; fare: FareQuote; pickupId: string; destinationId: string }>()
 const resolvedPlaces = new Map<string, Promise<string>>()
 
 function apiRoot(baseUrl: string): string {
@@ -88,6 +89,10 @@ function slotFromHandoff(value: unknown): AddressSlot {
     const item = raw as Record<string, unknown>
     const displayAddress = String(item.display_name ?? item.address ?? 'Địa điểm đã xác nhận')
     const id = String(item.place_id ?? item.id ?? '')
+    const provider = typeof item.provider === 'string' ? item.provider : id.split(':')[0]
+    const providerPlaceId = typeof item.provider_place_id === 'string'
+      ? item.provider_place_id
+      : id.split(':').slice(1).join(':')
     return {
       id,
       displayAddress,
@@ -95,12 +100,23 @@ function slotFromHandoff(value: unknown): AddressSlot {
       lat: numberFrom(item.lat ?? item.latitude),
       lng: numberFrom(item.lng ?? item.longitude),
       confidence: null,
+      provider,
+      providerPlaceId,
+      formattedAddress: String(item.formatted_address ?? displayAddress),
+      types: Array.isArray(item.types) ? item.types.map(String) : [],
     }
   }
+  const usable = (candidate: AddressCandidate | null): candidate is AddressCandidate =>
+    candidate !== null
+      && candidate.displayAddress !== 'Địa điểm đã xác nhận'
+      && candidate.provider !== 'external'
+      && Boolean(candidate.providerPlaceId)
+      && !(candidate.lat === 0 && candidate.lng === 0)
   const candidates = Array.isArray(slot.candidates)
-    ? slot.candidates.map(place).filter((item): item is AddressCandidate => item !== null)
+    ? slot.candidates.map(place).filter(usable)
     : []
-  const selected = place(slot.selected)
+  const rawSelected = place(slot.selected)
+  const selected = usable(rawSelected) ? rawSelected : null
   if (selected && !candidates.some((item) => item.id === selected.id)) candidates.push(selected)
   return { raw: typeof slot.raw === 'string' ? slot.raw : null, candidates, selected, confirmed: slot.confirmed === true }
 }
@@ -131,6 +147,11 @@ export function queueEntryFromApi(value: unknown): QueueEntry {
   const sessionId = String(raw.session_id ?? '')
   const createdAt = Date.parse(String(raw.created_at ?? '')) || Date.now()
   const transcript = Array.isArray(context.transcript) ? context.transcript : []
+  const scheduleRaw = snapshot.schedule && typeof snapshot.schedule === 'object'
+    ? snapshot.schedule as Record<string, unknown>
+    : null
+  const scheduleKind = String(scheduleRaw?.kind ?? '').toLowerCase()
+  const scheduleAt = typeof scheduleRaw?.pickup_at === 'string' ? Date.parse(scheduleRaw.pickup_at) : NaN
   const payload = {
     schemaVersion: 1 as const,
     callId: String(snapshot.call_id ?? sessionId),
@@ -142,6 +163,11 @@ export function queueEntryFromApi(value: unknown): QueueEntry {
     lastSttConfidence: null,
     pickup: slotFromHandoff(snapshot.pickup),
     destination: slotFromHandoff(snapshot.dropoff ?? snapshot.destination),
+    schedule: scheduleRaw ? {
+      kind: scheduleKind === 'scheduled' ? 'LATER' as const : 'NOW' as const,
+      atEpochMs: Number.isFinite(scheduleAt) ? scheduleAt : null,
+      display: String(scheduleRaw.raw ?? (scheduleKind === 'scheduled' ? 'Đã hẹn giờ' : 'Đặt ngay')),
+    } : undefined,
     summary: String(raw.summary ?? ''),
     transcript: transcript.map((entry, index) => {
       const item = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {}
@@ -171,7 +197,36 @@ export function queueEntryFromApi(value: unknown): QueueEntry {
       ? raw.resolution_reason : null,
     resolutionNote: typeof raw.resolution_note === 'string' ? raw.resolution_note : null,
     customerLeftAt: Date.parse(String(raw.customer_left_at ?? '')) || null,
-    outcome: null,
+    outcome: (() => {
+      const outcome = raw.outcome_json && typeof raw.outcome_json === 'object'
+        ? raw.outcome_json as Record<string, unknown>
+        : raw.outcome && typeof raw.outcome === 'object'
+          ? raw.outcome as Record<string, unknown>
+          : null
+      if (!outcome) return null
+      return {
+        bookingId: String(outcome.booking_id ?? outcome.bookingId ?? ''),
+        vehicleId: typeof outcome.vehicle_type === 'string' ? outcome.vehicle_type : null,
+        vehicleLabel: String(outcome.vehicle_label ?? outcome.vehicleLabel ?? ''),
+        fareAmount: numberFrom(outcome.fare_amount ?? outcome.fareAmount),
+        pickupAddress: String(outcome.pickup_address ?? outcome.pickupAddress ?? ''),
+        destinationAddress: String(outcome.destination_address ?? outcome.destinationAddress ?? ''),
+        bookedByOperator: typeof outcome.booked_by_operator === 'string'
+          ? outcome.booked_by_operator
+          : typeof outcome.bookedByOperator === 'string' ? outcome.bookedByOperator : null,
+      }
+    })(),
+  }
+}
+
+function handoffMessageFromApi(value: unknown): TranscriptEntry {
+  const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return {
+    id: String(raw.message_id ?? raw.id ?? ''),
+    role: (raw.role === 'operator' || raw.role === 'customer' ? raw.role : 'system'),
+    text: String(raw.text ?? ''),
+    at: Date.parse(String(raw.created_at ?? raw.at ?? '')) || numberFrom(raw.at) || Date.now(),
+    final: true,
   }
 }
 
@@ -350,10 +405,27 @@ export function createHttpApiClient({ baseUrl, getToken }: HttpOptions): ApiClie
     },
     serverEnv: async () => (await request<{ status: string; env: string }>('/health', {}, true)).env,
 
-    createConversationSession: async () => {
-      const result = await request<{ session_id: string }>('/sessions', body({ channel: 'WEB_TEXT', device_id: 'browser' }))
+    createConversationSession: async (channel = 'WEB_TEXT') => {
+      const result = await request<{ session_id: string }>('/sessions', body({ channel, device_id: 'browser' }))
       activeSessionId = result.session_id
       return { sessionId: result.session_id }
+    },
+    createLiveKitToken: async (callId) => {
+      const result = await request<{ server_url: string; participant_token: string }>(
+        '/livekit/token', body({ participant_attributes: { 'alosm.call_id': callId } }),
+      )
+      return { serverUrl: result.server_url, participantToken: result.participant_token }
+    },
+    createOperatorLiveKitToken: async (handoffId) => {
+      const result = await request<{
+        server_url: string; participant_token: string; handoff_id: string; room_name: string
+      }>('/livekit/operator-token', body({ handoff_id: handoffId }))
+      return {
+        serverUrl: result.server_url,
+        participantToken: result.participant_token,
+        handoffId: result.handoff_id,
+        roomName: result.room_name,
+      }
     },
     startConversation: (sessionId) => request<ConversationTurn>(`/sessions/${encodeURIComponent(sessionId)}/start`, body({})),
     sendConversationMessage: (sessionId, message) => request<ConversationTurn>(
@@ -487,6 +559,93 @@ export function createHttpApiClient({ baseUrl, getToken }: HttpOptions): ApiClie
       return (result.entries ?? []).map(queueEntryFromApi)
     },
     getQueueEntry: async (id) => queueEntryFromApi(await request(`/handoffs/${encodeURIComponent(id)}`)),
+    listHandoffMessages: async (id) => {
+      const result = await request<unknown[]>(`/handoffs/${encodeURIComponent(id)}/messages`)
+      return result.map(handoffMessageFromApi)
+    },
+    sendHandoffMessage: async (id, text) => handoffMessageFromApi(await request(
+      `/handoffs/${encodeURIComponent(id)}/messages`, body({ text }),
+    )),
+    quoteHandoffFare: async (id, pickup, destination, vehicleId) => {
+      const candidate = (value: AddressCandidate) => ({
+        provider: value.provider ?? value.id.split(':')[0],
+        provider_place_id: value.providerPlaceId ?? value.id.split(':').slice(1).join(':'),
+        display_name: value.displayAddress,
+        formatted_address: value.formattedAddress ?? value.displayAddress,
+        latitude: value.lat,
+        longitude: value.lng,
+        types: value.types ?? [],
+      })
+      const result = await request<Record<string, unknown>>(
+        `/handoffs/${encodeURIComponent(id)}/quotes`,
+        body({ pickup: candidate(pickup), destination: candidate(destination), vehicle_type: vehicleId }),
+      )
+      const route = result.route_snapshot as Record<string, unknown> | undefined
+      const pricing = result.pricing_snapshot as Record<string, unknown> | undefined
+      const fare: FareQuote = {
+        vehicleId,
+        vehicleLabel: String(result.vehicle_label ?? pricing?.vehicle_label ?? vehicleId),
+        currency: 'VND',
+        amount: numberFrom(result.fare_amount),
+        distanceKm: numberFrom(route?.distance_meters) / 1000,
+        etaMinutes: Math.round(numberFrom(route?.duration_seconds) / 60),
+      }
+      const quoteId = String(result.quote_id ?? '')
+      if (!quoteId) throw new ApiError('UNAVAILABLE', 'Máy chủ không trả về mã báo giá.')
+      handoffQuotes.set(`${id}|${pickup.id}|${destination.id}|${vehicleId}`, {
+        quoteId, fare, pickupId: String(result.pickup_place_id ?? ''),
+        destinationId: String(result.destination_place_id ?? ''),
+      })
+      return { quoteId, fare }
+    },
+    createHandoffBooking: async (id, input: CreateBookingInput, idempotencyKey) => {
+      if (input.bookedBy !== 'operator') {
+        throw new ApiError('INVALID_INPUT', 'API này chỉ dành cho operator đặt chuyến trong handoff.')
+      }
+      const pickup = input.pickup.selected
+      const destination = input.destination.selected
+      if (!pickup || !destination || !input.pickup.confirmed || !input.destination.confirmed) {
+        throw new ApiError('INVALID_INPUT', 'Cần đọc lại và xác nhận cả điểm đón, điểm đến với khách.')
+      }
+      const quote = handoffQuotes.get(`${id}|${pickup.id}|${destination.id}|${input.vehicleId}`)
+      if (!quote) throw new ApiError('CONFLICT', 'Báo giá đã thay đổi; hãy lấy báo giá mới trước khi chốt chuyến.')
+      const result = await request<Record<string, unknown>>(
+        `/handoffs/${encodeURIComponent(id)}/bookings`,
+        {
+          ...body({
+            quote_id: quote.quoteId,
+            pickup_place_id: quote.pickupId,
+            destination_place_id: quote.destinationId,
+            vehicle_type: input.vehicleId,
+            pickup_confirmed: input.pickup.confirmed,
+            destination_confirmed: input.destination.confirmed,
+          }),
+          idempotencyKey,
+        },
+      )
+      const scheduleRaw = result.schedule && typeof result.schedule === 'object'
+        ? result.schedule as Record<string, unknown>
+        : null
+      const scheduleKind = String(scheduleRaw?.kind ?? '').toLowerCase()
+      const scheduledAt = typeof scheduleRaw?.pickup_at === 'string' ? Date.parse(scheduleRaw.pickup_at) : NaN
+      return {
+        id: String(result.booking_id),
+        callId: input.callId,
+        customerPhoneMasked: input.customerPhoneMasked,
+        pickup,
+        destination,
+        vehicleLabel: quote.fare.vehicleLabel,
+        fare: quote.fare,
+        schedule: scheduleRaw ? {
+          kind: scheduleKind === 'scheduled' ? 'LATER' as const : 'NOW' as const,
+          atEpochMs: Number.isFinite(scheduledAt) ? scheduledAt : null,
+          display: String(scheduleRaw.raw ?? (scheduleKind === 'scheduled' ? 'Đã hẹn giờ' : 'Đặt ngay')),
+        } : { kind: 'NOW', atEpochMs: null, display: 'Đặt ngay' },
+        status: 'CONFIRMED',
+        bookedBy: 'operator',
+        createdAt: Date.now(),
+      } satisfies Booking
+    },
     acceptQueueEntry: async (id) => {
       await request(`/handoffs/${encodeURIComponent(id)}/accept`, body({}))
       return queueEntryFromApi(await request(`/handoffs/${encodeURIComponent(id)}`))

@@ -60,6 +60,12 @@ export interface CallController {
    * customer presses it and ViOla keeps talking.
    */
   audioMuted: boolean
+  /** LiveKit microphone state; absent on the text-only transport. */
+  microphoneMuted?: boolean
+  microphoneLevel?: number
+  setMicrophoneMuted?: (muted: boolean) => void
+  audioPlaybackBlocked?: boolean
+  resumeAudioPlayback?: () => Promise<void>
   busy: boolean
   bargedIn: boolean
   connected: boolean
@@ -123,6 +129,8 @@ export interface CallController {
    * `sendChatMessage` does anything — see docs/PLAN.md Phase 2, P2.7.
    */
   chatConnected: boolean
+  /** True while an open handoff can accept customer messages, including queue wait. */
+  chatAvailable?: boolean
   /** True once the operator has resolved or the customer abandoned. Terminal. */
   chatClosed: boolean
   /** Live human chat, once `chatConnected`. A no-op otherwise. */

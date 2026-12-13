@@ -14,6 +14,7 @@ import type {
   ShiftSummary,
   QueueEntry,
   ResolutionReason,
+  TranscriptEntry,
   VehicleOption,
 } from '@/lib/types'
 
@@ -80,7 +81,14 @@ export interface ApiClient {
    */
   serverEnv(): Promise<string>
 
-  createConversationSession(): Promise<{ sessionId: string }>
+  createConversationSession(channel?: 'WEB_TEXT' | 'WEB_VOICE'): Promise<{ sessionId: string }>
+  createLiveKitToken(callId: string): Promise<{ serverUrl: string; participantToken: string }>
+  createOperatorLiveKitToken(handoffId: string): Promise<{
+    serverUrl: string
+    participantToken: string
+    handoffId: string
+    roomName: string
+  }>
   startConversation(sessionId: string): Promise<ConversationTurn>
   sendConversationMessage(sessionId: string, message: string): Promise<ConversationTurn>
   sendConversationCommand(sessionId: string, command: ConversationCommand): Promise<ConversationTurn>
@@ -106,6 +114,19 @@ export interface ApiClient {
   requestHandoff(payload: HandoffPayload): Promise<QueueEntry>
   listQueue(): Promise<QueueEntry[]>
   getQueueEntry(id: string): Promise<QueueEntry>
+  listHandoffMessages(id: string): Promise<TranscriptEntry[]>
+  sendHandoffMessage(id: string, text: string): Promise<TranscriptEntry>
+  quoteHandoffFare(
+    id: string,
+    pickup: AddressCandidate,
+    destination: AddressCandidate,
+    vehicleId: string,
+  ): Promise<{ quoteId: string; fare: FareQuote }>
+  createHandoffBooking(
+    id: string,
+    input: CreateBookingInput,
+    idempotencyKey: string,
+  ): Promise<Booking>
   acceptQueueEntry(id: string, operatorName: string): Promise<QueueEntry>
   resolveQueueEntry(
     id: string,
