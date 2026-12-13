@@ -19,7 +19,7 @@ from src.core.engine.domain import (
     TranscriptRole,
 )
 
-logger = logging.getLogger("viola")
+logger = logging.getLogger("alosm.engine")
 
 
 class ScheduleMixin:

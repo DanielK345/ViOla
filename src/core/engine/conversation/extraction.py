@@ -24,7 +24,7 @@ from src.core.nlu.affirmation import detect_affirmation
 from src.core.nlu.intent import classify_intent
 from src.core.nlu.vehicle_match import detect_vehicle
 
-logger = logging.getLogger("viola")
+logger = logging.getLogger("alosm.engine")
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +115,7 @@ class LlmExtractor:
         self._provider = provider
         self._fallback = fallback or KeywordExtractor()
         # Một hàm ghi số, không phải đối tượng đo: gói này không được biết tới
-        # `viola_api`. Đây là lần gọi mạng duy nhất của tầng hội thoại, và cho
+        # tầng API. Đây là lần gọi mạng duy nhất của tầng hội thoại, và cho
         # tới giờ nó nằm trong hộp đen `turn.commit` cùng với geocoder — nhìn
         # con số tổng thì không nói được chậm vì mô hình hay vì tra địa chỉ.
         self._record = record
@@ -138,7 +138,7 @@ class LlmExtractor:
             # An extractor outage must not end a call the deterministic reader
             # can still carry. The utterance itself is customer content and
             # stays out of the log.
-            logger.warning("llm.extract.failed", extra={"viola_fields": {"provider": self._provider.name}})
+            logger.warning("llm.extract.failed", extra={"alosm_fields": {"provider": self._provider.name}})
             # Ghi cả lượt hỏng: một lần timeout tốn đúng bằng ngưỡng timeout,
             # và đó là thời gian khách vẫn phải đợi. Bỏ qua nó thì con số chỉ
             # mô tả những lượt suôn sẻ.

@@ -1,9 +1,8 @@
-"""ViOla alignment: seat rules, scheduled pickups, call history and voice-call metadata.
+"""Operations alignment: seat rules, scheduled pickups, call history and voice-call metadata.
 
 Squashes four revisions that were never released (handoff seat rules, booking
 schedule, call resolution records, voice call metadata) into one step.
-ViOla's own SQL migrations 006-011 cover the same ground; this is the P-160
-equivalent on the existing tables (`bookings` holds the ride request, `calls`
+These changes are applied to the existing tables (`bookings` holds the ride request, `calls`
 the call log, `handoffs` the operator queue).
 """
 
@@ -13,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0008_viola_alignment"
+revision: str = "0008_ops_alignment"
 down_revision: str | None = "0007_livekit_handoff_room"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -38,7 +37,7 @@ _CALL_CHECKS = (
         "resolution_reason IS NULL OR resolution_reason IN ('CUSTOMER_LEFT', 'NO_RIDE_NEEDED', 'OTHER')",
     ),
 )
-# The operator console may still send the legacy reasons while it moves to ViOla's canonical three.
+# The operator console may still send the legacy reasons while it moves to the canonical three.
 _HANDOFF_CHECK = (
     "ck_handoffs_resolution_reason",
     "resolution_reason IS NULL OR resolution_reason IN "
@@ -80,7 +79,7 @@ def upgrade() -> None:
             "WHERE schedule_json ->> 'atEpochMs' IS NOT NULL"
         )
 
-    # ViOla's call log on top of the lifecycle `calls` table.
+    # Call log on top of the lifecycle `calls` table.
     op.add_column("calls", sa.Column("outcome", sa.String(length=20), nullable=True))
     op.add_column("calls", sa.Column("handoff_reason", sa.String(length=64), nullable=True))
     op.add_column(
@@ -131,7 +130,7 @@ def upgrade() -> None:
         ),
         sa.Column("initiated_by", sa.String(length=20), nullable=False),
         sa.Column("status", sa.String(length=20), nullable=False),
-        # ViOla's voice-call domain uses epoch milliseconds for these values.
+        # The voice-call domain uses epoch milliseconds for these values.
         sa.Column("started_at", sa.BigInteger(), nullable=False),
         sa.Column("connected_at", sa.BigInteger(), nullable=True),
         sa.Column("ended_at", sa.BigInteger(), nullable=True),

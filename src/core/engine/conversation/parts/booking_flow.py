@@ -10,15 +10,15 @@ from src.core.engine.domain import (
     AddressSlot,
     Booking,
     CallStatus,
+    EngineError,
     TranscriptRole,
-    ViolaError,
     booking_blockers,
 )
 from src.core.engine.domain.tools import (
     CreateBookingInput,
 )
 
-logger = logging.getLogger("viola")
+logger = logging.getLogger("alosm.engine")
 
 
 class BookingMixin:
@@ -102,7 +102,7 @@ class BookingMixin:
                 ),
                 actor=self._actor,
             )
-        except ViolaError as error:
+        except EngineError as error:
             await self._update(status=CallStatus.READY_TO_BOOK, last_error=error.message)
             await self._say(prompts.BOOKING_BUSY)
             return True

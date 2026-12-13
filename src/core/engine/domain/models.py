@@ -488,7 +488,7 @@ class CallLogRecord(Model):
     resolution_reason: ResolutionReason | None = None
     resolution_note: str | None = None
     #: Who closed the call — the operator's display name. ``None`` means the
-    #: agent finished it alone, which the UI shows as "ViOla". Stored rather
+    #: agent finished it alone, which the UI shows as "AloSM". Stored rather
     #: than derived from ``outcome``: a call can be handed to a human and still
     #: end as ``FAILED``, and history has to say which human.
     handled_by: str | None = None

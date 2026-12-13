@@ -30,7 +30,7 @@ from src.core.engine.domain.tools import (
     SearchAddressOutput,
 )
 
-logger = logging.getLogger("viola")
+logger = logging.getLogger("alosm.engine")
 
 
 #: Result of whatever `_say_if_slow` is waiting on.

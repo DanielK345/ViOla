@@ -9,10 +9,10 @@ from src.core.engine.conversation.flow import summarize_for_operator
 from src.core.engine.domain import (
     CallStatus,
     EndRequest,
+    EngineError,
     HandoffPayload,
     HandoffReason,
     TranscriptRole,
-    ViolaError,
 )
 from src.core.engine.domain.tools import (
     RequestHandoffInput,
@@ -21,7 +21,7 @@ from src.core.nlu.affirmation import detect_affirmation
 from src.core.nlu.closing import detect_cancel_ride_request, detect_end_call_request
 from src.core.nlu.intent import SelfIntroKind
 
-logger = logging.getLogger("viola")
+logger = logging.getLogger("alosm.engine")
 
 
 class ClosingMixin:
@@ -32,7 +32,7 @@ class ClosingMixin:
 
         ``say`` exists for the failures the gateway detects rather than the
         machine — a recognition stream that will not come back. The transfer
-        alone is not an explanation: from the caller's side ViOla simply
+        alone is not an explanation: from the caller's side AloSM simply
         stopped answering, and a reason said out loud is the difference
         between an outage and being ignored.
         """
@@ -76,7 +76,7 @@ class ClosingMixin:
         # Which of the two is said depends on whether anybody is there to pick
         # up. Asking costs nothing — it is a set of open sockets, no I/O — so it
         # fits inside the same reason the acknowledgement comes first, and it
-        # keeps ViOla from promising a connection nobody can make. `None` is
+        # keeps AloSM from promising a connection nobody can make. `None` is
         # "cannot tell", which is not the same as "nobody": say the usual line.
         available = self._tools.operators_available()
         await self._say(prompts.HANDOFF_NO_OPERATOR if available == 0 else prompts.HANDOFF_HOLD)
@@ -102,7 +102,7 @@ class ClosingMixin:
         )
         try:
             result = await self._tools.request_handoff(RequestHandoffInput(payload=payload))
-        except ViolaError:
+        except EngineError:
             await self._update(status=CallStatus.FAILED, last_error="Không chuyển được tổng đài viên.")
             await self._say(prompts.HANDOFF_FAILED)
             return True
@@ -187,11 +187,11 @@ class ClosingMixin:
         await self._prompt_next()
 
     async def _introduce(self, kind: SelfIntroKind) -> None:
-        """Answer «ViOla là ai / làm được gì», then put the call back where it was.
+        """Answer «AloSM là ai / làm được gì», then put the call back where it was.
 
         The intro deliberately ends on a statement rather than a question of
         its own. Asked at the top of a call a generic "anh chị đi đâu ạ?" would
-        be fine; asked while ViOla is waiting for the car class it re-asks a
+        be fine; asked while AloSM is waiting for the car class it re-asks a
         slot the customer already filled. Saying the pending question again is
         right at every point in the call, and it is the same sentence "nhắc
         lại" would give.
@@ -205,10 +205,10 @@ class ClosingMixin:
             prompts.SELF_INTRO_CAPABILITY if kind is SelfIntroKind.CAPABILITY else prompts.SELF_INTRO_IDENTITY
         )
         if pending == prompts.GREETING:
-            # The one line that must not simply be repeated. "ViOla xin nghe"
+            # The one line that must not simply be repeated. "AloSM xin nghe"
             # is how the phone is answered, and hearing it a second time reads
             # as the call having restarted. This is also the likeliest place to
-            # be asked who ViOla is — it is the first thing the caller hears.
+            # be asked who AloSM is — it is the first thing the caller hears.
             await self._say(prompts.ask_intent(1))
             return
         self._last_said = pending

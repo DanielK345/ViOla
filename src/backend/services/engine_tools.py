@@ -33,10 +33,10 @@ from src.backend.services.pricing_service import PricingService
 from src.core.engine.domain import (
     AddressCandidate,
     AuthUser,
+    EngineError,
     ErrorCode,
     FareQuote,
     VehicleOption,
-    ViolaError,
 )
 from src.core.engine.domain.tools import (
     CreateBookingInput,
@@ -65,7 +65,7 @@ _MAX_CANDIDATES = 5
 
 CreateBooking = Callable[..., Awaitable[CreateBookingOutput]]
 # Called after a fare is priced, with the measured route, so a durable gateway can persist
-# and sign it. Raising ViolaError there means "no quote".
+# and sign it. Raising EngineError there means "no quote".
 QuoteIssued = Callable[[QuoteFareInput, FareQuote, "RouteMeasurement"], Awaitable[None]]
 RequestHandoff = Callable[[RequestHandoffInput], Awaitable[RequestHandoffOutput]]
 
@@ -134,9 +134,9 @@ class EngineTools:
         try:
             found = await self._geocoder.search(query, limit=_MAX_CANDIDATES)
         except MapProviderTimeoutError as exc:
-            raise ViolaError(ErrorCode.PROVIDER_TIMEOUT, "Dịch vụ tìm địa chỉ phản hồi quá chậm.") from exc
+            raise EngineError(ErrorCode.PROVIDER_TIMEOUT, "Dịch vụ tìm địa chỉ phản hồi quá chậm.") from exc
         except MapProviderUnavailableError as exc:
-            raise ViolaError(ErrorCode.UNAVAILABLE, "Dịch vụ tìm địa chỉ đang không phản hồi.") from exc
+            raise EngineError(ErrorCode.UNAVAILABLE, "Dịch vụ tìm địa chỉ đang không phản hồi.") from exc
         return SearchAddressOutput(candidates=[to_engine_candidate(place) for place in found])
 
     async def list_vehicles(self) -> ListVehiclesOutput:
@@ -155,17 +155,17 @@ class EngineTools:
     async def quote_fare(self, payload: QuoteFareInput) -> QuoteFareOutput:
         vehicle_id = payload.vehicle_id
         if vehicle_id not in self._pricing.catalog.vehicles:
-            raise ViolaError(ErrorCode.INVALID_INPUT, "Loại xe không hợp lệ.")
+            raise EngineError(ErrorCode.INVALID_INPUT, "Loại xe không hợp lệ.")
         pickup, destination = payload.pickup, payload.destination
         try:
             route = await self._router.route(pickup.lat, pickup.lng, destination.lat, destination.lng)
         except RouteNotFoundError as exc:
-            raise ViolaError(ErrorCode.NOT_FOUND, "Chưa tìm được đường đi giữa hai địa chỉ này.") from exc
+            raise EngineError(ErrorCode.NOT_FOUND, "Chưa tìm được đường đi giữa hai địa chỉ này.") from exc
         except (RouteProviderUnavailableError, MapProviderUnavailableError, MapProviderTimeoutError) as exc:
-            raise ViolaError(ErrorCode.UNAVAILABLE, "Dịch vụ tính quãng đường đang không phản hồi.") from exc
+            raise EngineError(ErrorCode.UNAVAILABLE, "Dịch vụ tính quãng đường đang không phản hồi.") from exc
         distance_km = route.distance_meters / 1000
         if distance_km <= 0:
-            raise ViolaError(ErrorCode.NOT_FOUND, "Chưa tìm được đường đi giữa hai địa chỉ này.")
+            raise EngineError(ErrorCode.NOT_FOUND, "Chưa tìm được đường đi giữa hai địa chỉ này.")
         priced = self._pricing.estimate_fare_for_route(
             pickup_place_id=pickup.id,
             destination_place_id=destination.id,
@@ -196,10 +196,10 @@ class EngineTools:
         client_idempotency_key: str | None = None,
     ) -> CreateBookingOutput:
         if self._create_booking is None:
-            raise ViolaError(ErrorCode.UNAVAILABLE, "Chưa kết nối được dịch vụ đặt xe.")
+            raise EngineError(ErrorCode.UNAVAILABLE, "Chưa kết nối được dịch vụ đặt xe.")
         return await self._create_booking(payload, actor=actor, client_idempotency_key=client_idempotency_key)
 
     async def request_handoff(self, payload: RequestHandoffInput) -> RequestHandoffOutput:
         if self._request_handoff is None:
-            raise ViolaError(ErrorCode.UNAVAILABLE, "Chưa kết nối được hàng chờ tổng đài viên.")
+            raise EngineError(ErrorCode.UNAVAILABLE, "Chưa kết nối được hàng chờ tổng đài viên.")
         return await self._request_handoff(payload)

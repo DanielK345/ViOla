@@ -6,7 +6,7 @@ effect, and the model never produces coordinates, candidate ids, prices or
 booking ids. Every side effect goes through one of the five tools below with a
 validated input and a validated output.
 
-This module holds the *contracts only*. ``viola_api.tools`` holds the
+This module holds the *contracts only*. The API layer holds the
 implementation, so the domain layer stays importable without FastAPI.
 """
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from src.core.engine.domain import RideSchedule, ScheduleKind
 
-GREETING = "ViOla xin nghe. Anh chị cần đặt xe đi đâu ạ?"
+GREETING = "AloSM xin nghe. Anh chị cần đặt xe đi đâu ạ?"
 
 ASK_PICKUP = "Anh chị cho em biết điểm đón ở đâu ạ?"
 ASK_DESTINATION = "Anh chị muốn đi đến đâu ạ?"
@@ -23,8 +23,8 @@ ASK_SCHEDULE = "Anh chị đi luôn bây giờ hay hẹn giờ đón ạ?"
 _ASK_INTENT = (
     # Open and warm. Reaches a caller who simply opened with "xin chào", with
     # no need to detect a greeting: it reads as a reply to one either way.
-    "Dạ, ViOla nghe đây ạ. Anh chị cần đặt xe đi đâu ạ?",
-    # Narrower: name what ViOla actually does (scope guard — booking and
+    "Dạ, AloSM nghe đây ạ. Anh chị cần đặt xe đi đâu ạ?",
+    # Narrower: name what AloSM actually does (scope guard — booking and
     # fare-quote only; trip status is not supported).
     "Anh chị cần đặt xe hay hỏi giá cước ạ?",
     # Concrete, and a way out that does not depend on being understood.
@@ -34,7 +34,7 @@ _ASK_INTENT = (
 
 
 def ask_intent(attempt: int = 0) -> str:
-    """What to ask when ViOla does not know yet what the customer wants."""
+    """What to ask when AloSM does not know yet what the customer wants."""
     return _ASK_INTENT[min(max(attempt, 0), len(_ASK_INTENT) - 1)]
 
 
@@ -62,12 +62,12 @@ def not_understood(attempt: int = 0) -> str:
 #: human explicitly.
 SCOPE_REFUSAL = "Dạ xin lỗi, em chỉ hỗ trợ đặt xe và hỏi giá cước thôi ạ. Anh chị cần gì thêm ạ?"
 
-#: «ViOla là ai» / «ViOla làm được gì» — the one out-of-scope question the
+#: «AloSM là ai» / «AloSM làm được gì» — the one out-of-scope question the
 #: agent is better placed to answer than a human operator, so it gets an answer
 #: rather than :data:`SCOPE_REFUSAL`.
 #:
 #: Third person and "dạ … ạ", which is the warm register the greeting already
-#: uses. These two lines name ViOla instead of using a pronoun at all, which is
+#: uses. These two lines name AloSM instead of using a pronoun at all, which is
 #: why they read the same before and after the module moved from "tôi" to "em":
 #: an introduction is the one place where saying the name is warmer than any
 #: pronoun would be.
@@ -77,11 +77,11 @@ SCOPE_REFUSAL = "Dạ xin lỗi, em chỉ hỗ trợ đặt xe và hỏi giá c�
 #: customer who asks this in the middle of a booking lands back on the real
 #: question instead of being asked again where they are going.
 SELF_INTRO_IDENTITY = (
-    "Dạ, ViOla là trợ lý đặt xe siêu dễ thương bằng giọng nói ạ. "
-    "Anh chị cứ nói chuyện tự nhiên, ViOla nghe và đặt xe giúp mình luôn ạ, "
+    "Dạ, AloSM là trợ lý đặt xe siêu dễ thương bằng giọng nói ạ. "
+    "Anh chị cứ nói chuyện tự nhiên, AloSM nghe và đặt xe giúp mình luôn ạ, "
 )
 SELF_INTRO_CAPABILITY = (
-    "Dạ, ViOla đặt xe và tính giá cước giúp anh chị ạ. Anh chị cần nói 1 câu tự nhiên là ViOla hiểu ngay ạ."
+    "Dạ, AloSM đặt xe và tính giá cước giúp anh chị ạ. Anh chị cần nói 1 câu tự nhiên là AloSM hiểu ngay ạ."
 )
 
 #: Said only when an address lookup is slow enough that the customer would
@@ -93,7 +93,7 @@ LOOKING_UP_ADDRESS = "Dạ, anh chị chờ em một chút để tra địa ch�
 #: Said *before* the handoff when a service the booking depends on has failed.
 #: ``machine._escalate`` already promises an operator; what was missing is why.
 #: A caller who has just read out an address and is transferred without a word
-#: assumes ViOla did not hear them, and starts the whole call over with the
+#: assumes AloSM did not hear them, and starts the whole call over with the
 #: human — the one outcome the handoff summary exists to prevent.
 #:
 #: None of these name the supplier. "Goong đang lỗi" is nothing the customer
@@ -135,7 +135,7 @@ HANDOFF_NO_OPERATOR = (
 )
 #: The operator booked from the takeover screen. Said by the agent because
 #: the MVP bridges no audio to the operator — from the caller's side the
-#: only voice on the line is still ViOla.
+#: only voice on the line is still AloSM.
 HANDOFF_BOOKED = "Tổng đài viên đã đặt xe xong cho anh chị. Xe đang trên đường tới đón ạ."
 
 TRIP_STATUS_UNSUPPORTED = "Chức năng tra cứu chuyến cần mã chuyến đi, em chuyển anh chị tới tổng đài viên ạ."
@@ -148,7 +148,7 @@ END_CALL_CONFIRM = (
     "kết thúc bây giờ thì lần sau mình bắt đầu lại từ đầu ạ."
 )
 END_CALL_DECLINED = "Vâng, mình tiếp tục ạ."
-END_CALL_GOODBYE = "Vâng ạ. Cảm ơn anh chị đã gọi ViOla, xin chào anh chị."
+END_CALL_GOODBYE = "Vâng ạ. Cảm ơn anh chị đã gọi AloSM, xin chào anh chị."
 
 #: Cancelling a ride that already exists is not something the agent can do:
 #: there is no cancel tool and no cancel command anywhere in the system. So it
@@ -211,7 +211,7 @@ def handoff_booked(schedule: RideSchedule | None) -> str:
 BOOKING_BUSY = "Dạ xin lỗi, hệ thống đặt xe đang bận. Em thử lại hoặc chuyển tổng đài viên giúp anh chị nhé?"
 
 CONFIRMED_SHORT = "Đúng rồi."
-#: Hai câu này là lời **khách**, không phải lời ViOla — máy ghi chúng vào bản
+#: Hai câu này là lời **khách**, không phải lời AloSM — máy ghi chúng vào bản
 #: ghi dưới vai `CUSTOMER` khi khách bấm nút thay vì nói. Nên «tôi» ở đây giữ
 #: nguyên: đổi thành «em» là bắt khách tự xưng em với tổng đài.
 REJECTED_SHORT = "Chưa đúng, tôi muốn sửa lại."
@@ -329,7 +329,7 @@ def format_vnd(amount: int) -> str:
     return f"{amount:,}".replace(",", ".") + " ₫"
 
 
-#: Những câu ViOla **luôn nói y hệt**, không phụ thuộc dữ liệu của khách.
+#: Những câu AloSM **luôn nói y hệt**, không phụ thuộc dữ liệu của khách.
 #:
 #: Danh sách được **duyệt từ chính module này**, không chép tay: ai thêm một
 #: prompt cố định mới thì nó tự có mặt ở đây. Chép tay là tạo ra một danh sách

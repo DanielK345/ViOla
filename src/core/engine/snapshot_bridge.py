@@ -1,6 +1,6 @@
 """Project the engine's ``CallSnapshot`` onto the published ``BookingSnapshotV2``.
 
-The engine keeps ViOla's call model; the widget, the console and the persisted state
+The engine keeps AloSM's call model; the widget, the console and the persisted state
 speak snapshot v2. This is the one place that translates, so the two can evolve
 separately. Pure function: no I/O and no clock.
 """

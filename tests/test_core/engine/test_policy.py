@@ -374,7 +374,7 @@ class TestRepeatRequest:
             "Nhắc lại",
             "bạn nhắc lại",
             "Bạn nhắc lại giúp tôi",
-            "ViOla nhắc lại đi",
+            "AloSM nhắc lại đi",
             "nói lại giúp em",
             "anh nói lại được không",
             "đọc lại cho tôi nghe với",
@@ -551,7 +551,7 @@ class TestClosingRequests:
 
 
 class TestSelfIntroductionRequest:
-    """«ViOla là ai» / «làm được gì» — answered, not refused.
+    """«AloSM là ai» / «làm được gì» — answered, not refused.
 
     Every phrase here is also on ``src.core.engine.guardrails.scope``'s refusal list, and
     that stays true: the machine runs this detector first, so the guard only
@@ -563,14 +563,14 @@ class TestSelfIntroductionRequest:
         "utterance",
         [
             "bạn làm được gì",
-            "ViOla làm được những gì thế",
+            "AloSM làm được những gì thế",
             "bạn giúp được gì cho tôi",
             "bạn hỗ trợ được gì ạ",
             "bạn có thể làm gì",
             "what can you do",
         ],
     )
-    def test_a_capability_question_asks_what_viola_offers(self, utterance: str) -> None:
+    def test_a_capability_question_asks_what_alosm_offers(self, utterance: str) -> None:
         assert detect_self_introduction_request(utterance) is SelfIntroKind.CAPABILITY
 
     @pytest.mark.parametrize(
@@ -578,13 +578,13 @@ class TestSelfIntroductionRequest:
         [
             "bạn là ai",
             "bạn tên gì",
-            "ViOla là gì vậy",
+            "AloSM là gì vậy",
             "giới thiệu về bạn đi",
             "tự giới thiệu chút xem nào",
             "who are you",
         ],
     )
-    def test_an_identity_question_asks_who_viola_is(self, utterance: str) -> None:
+    def test_an_identity_question_asks_who_alosm_is(self, utterance: str) -> None:
         assert detect_self_introduction_request(utterance) is SelfIntroKind.IDENTITY
 
     def test_asking_both_at_once_gets_the_capability_answer(self) -> None:
@@ -599,7 +599,7 @@ class TestSelfIntroductionRequest:
             "Đặt xe từ Hồ Gươm đến Times City",
             "cho tôi xe 7 chỗ",
             "đón tôi ở Ga Hà Nội",
-            # Answers to ViOla's own questions, which are what surround these
+            # Answers to AloSM's own questions, which are what surround these
             # phrases in a real call.
             "ai",
             "gì",
@@ -612,8 +612,8 @@ class TestSelfIntroductionRequest:
     def test_an_ordinary_turn_is_not_a_request_for_an_introduction(self, utterance: str) -> None:
         assert detect_self_introduction_request(utterance) is None
 
-    def test_who_built_viola_is_left_to_the_scope_guard(self) -> None:
-        # Which vendor and which model are behind the voice is not ViOla's to
+    def test_who_built_alosm_is_left_to_the_scope_guard(self) -> None:
+        # Which vendor and which model are behind the voice is not AloSM's to
         # disclose, so it gets the refusal rather than a friendly intro.
         assert detect_self_introduction_request("ai lập trình ra bạn") is None
         assert is_out_of_scope("ai lập trình ra bạn") is True

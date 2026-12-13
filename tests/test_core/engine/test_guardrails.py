@@ -104,7 +104,7 @@ class TestInjectionScanner:
 
 
 class TestScopeGuard:
-    """Requests ViOla must refuse outright (mentor scope: booking + fare only).
+    """Requests AloSM must refuse outright (mentor scope: booking + fare only).
 
     The contract (``src.core.engine.guardrails.scope``) is that the machine consults this
     only after ``classify_intent`` returned UNKNOWN — so a turn that also says

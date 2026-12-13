@@ -7,7 +7,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0009_runtime_settings"
-down_revision: str | None = "0008_viola_alignment"
+down_revision: str | None = "0008_ops_alignment"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

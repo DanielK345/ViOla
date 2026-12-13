@@ -1,7 +1,7 @@
-"""ViOla domain layer: entities, value objects, typed tool contracts.
+"""AloSM domain layer: entities, value objects, typed tool contracts.
 
-Depends on nothing but Pydantic. It must never import ``viola_api`` or
-``viola_providers`` — that direction is what keeps the business rules testable
+Depends on nothing but Pydantic. It must never import the API or
+provider layers — that direction is what keeps the business rules testable
 without a network or a web framework (``AGENTS.md``, engineering rules).
 """
 
@@ -11,7 +11,7 @@ from .booking_guard import (
     reject_slot,
     slot_blockers,
 )
-from .errors import BookingNotAllowed, ErrorCode, ViolaError
+from .errors import BookingNotAllowed, EngineError, ErrorCode
 from .models import (
     SCHEDULE_NOW,
     AddressCandidate,
@@ -86,7 +86,7 @@ __all__ = [
     "VehicleOption",
     "VoiceCallRecord",
     "VoiceCallStatus",
-    "ViolaError",
+    "EngineError",
     "booking_blockers",
     "booking_idempotency_key",
     "mask_phone",

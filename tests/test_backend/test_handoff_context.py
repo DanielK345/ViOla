@@ -103,7 +103,7 @@ def test_a_handoff_without_context_stays_without_context():
     assert sanitize_handoff_payload({"session_id": "ses_1"})["context_snapshot"] is None
 
 
-def test_viola_handoff_reasons_survive_the_operator_privacy_projection():
+def test_alosm_handoff_reasons_survive_the_operator_privacy_projection():
     for reason in HandoffReason:
         safe = sanitize_handoff_payload({"reason_code": reason.value})
         assert safe["reason_code"] == reason.value

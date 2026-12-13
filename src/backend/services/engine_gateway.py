@@ -26,11 +26,11 @@ from src.core.engine.domain import (
     Booking,
     BookingNotAllowed,
     BookingStatus,
+    EngineError,
     ErrorCode,
     FareQuote,
     QueueEntry,
     QueueStatus,
-    ViolaError,
     booking_blockers,
 )
 from src.core.engine.domain.tools import (
@@ -125,7 +125,7 @@ class DurableEngineGateway:
             },
         )
         if place.serviceable is False:
-            raise ViolaError(ErrorCode.INVALID_INPUT, "Địa chỉ này nằm ngoài khu vực phục vụ của AloSM.")
+            raise EngineError(ErrorCode.INVALID_INPUT, "Địa chỉ này nằm ngoài khu vực phục vụ của AloSM.")
         return place
 
     async def on_quote(self, payload: QuoteFareInput, fare: FareQuote, route: RouteMeasurement) -> None:
@@ -143,11 +143,11 @@ class DurableEngineGateway:
                 route_duration_minutes=route.duration_minutes,
                 route_provider=route.provider,
             )
-        except ViolaError:
+        except EngineError:
             raise
         except Exception as exc:
             logger.exception("engine quote could not be persisted session=%s", self._session_id)
-            raise ViolaError(ErrorCode.UNAVAILABLE, "Chưa lưu được báo giá, vui lòng thử lại.") from exc
+            raise EngineError(ErrorCode.UNAVAILABLE, "Chưa lưu được báo giá, vui lòng thử lại.") from exc
         quote_id = str(stored.get("quote_id") or stored["estimate_id"])
         key = (payload.pickup.id, payload.destination.id, payload.vehicle_id)
         self._issued[key] = IssuedQuote(quote_id, pickup.place_id, destination.place_id, payload.vehicle_id, fare)
@@ -166,7 +166,7 @@ class DurableEngineGateway:
         assert pickup is not None and destination is not None
         issued = self._issued.get((pickup.id, destination.id, payload.vehicle_id))
         if issued is None:
-            raise ViolaError(ErrorCode.CONFLICT, "Báo giá không còn hiệu lực, tôi sẽ báo lại giá cho bạn.")
+            raise EngineError(ErrorCode.CONFLICT, "Báo giá không còn hiệu lực, tôi sẽ báo lại giá cho bạn.")
         try:
             result = await self._bookings.create_booking_from_quote(
                 {
@@ -180,7 +180,7 @@ class DurableEngineGateway:
                     "vehicle_type": issued.vehicle_id,
                     "pickup": pickup.model_dump(mode="json"),
                     "destination": destination.model_dump(mode="json"),
-                    # ViOla's nullable schedule means NOW for old/immediate
+                    # AloSM's nullable schedule means NOW for old/immediate
                     # bookings. Persist only explicit future pickup times.
                     "schedule": (
                         payload.schedule.model_dump(mode="json", by_alias=True)
@@ -191,7 +191,7 @@ class DurableEngineGateway:
             )
         except Exception as exc:
             logger.exception("engine booking failed session=%s", self._session_id)
-            raise ViolaError(ErrorCode.UNAVAILABLE, "Chưa tạo được chuyến xe, vui lòng thử lại.") from exc
+            raise EngineError(ErrorCode.UNAVAILABLE, "Chưa tạo được chuyến xe, vui lòng thử lại.") from exc
         booking = Booking(
             id=str(result["booking_id"]),
             call_id=payload.call_id,
@@ -215,7 +215,7 @@ class DurableEngineGateway:
         except json.JSONDecodeError:
             record = {}
         if str(record.get("status") or "") not in _ACTIVE_HANDOFF:
-            raise ViolaError(ErrorCode.UNAVAILABLE, "Chưa chuyển được cho tổng đài viên.")
+            raise EngineError(ErrorCode.UNAVAILABLE, "Chưa chuyển được cho tổng đài viên.")
         entry = QueueEntry(
             id=str(record.get("handoff_id") or f"handoff:{payload.payload.call_id}"),
             call_id=payload.payload.call_id,

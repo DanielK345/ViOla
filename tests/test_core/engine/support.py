@@ -22,6 +22,7 @@ from src.core.engine.domain import (
     Booking,
     BookingNotAllowed,
     BookingStatus,
+    EngineError,
     ErrorCode,
     FareQuote,
     QueueEntry,
@@ -30,7 +31,6 @@ from src.core.engine.domain import (
     ScheduleKind,
     UserRole,
     VehicleOption,
-    ViolaError,
     booking_blockers,
     booking_idempotency_key,
 )
@@ -117,7 +117,7 @@ class FakeFareProvider:
     ) -> FareQuote:
         vehicle = next((v for v in VEHICLES if v.id == vehicle_id), None)
         if vehicle is None:
-            raise ViolaError(ErrorCode.INVALID_INPUT, "Loại xe không hợp lệ.")
+            raise EngineError(ErrorCode.INVALID_INPUT, "Loại xe không hợp lệ.")
         return _quote(pickup, destination, vehicle)
 
 
@@ -155,7 +155,7 @@ class FakeBookingProvider:
     ) -> tuple[Booking, bool]:
         vehicle = next((v for v in VEHICLES if v.id == vehicle_id), None)
         if vehicle is None:
-            raise ViolaError(ErrorCode.INVALID_INPUT, "Loại xe không hợp lệ.")
+            raise EngineError(ErrorCode.INVALID_INPUT, "Loại xe không hợp lệ.")
 
         async with self._lock:
             existing = self._by_key.get(idempotency_key)
@@ -226,7 +226,7 @@ class FakeHub:
 
 
 class FakeTools:
-    """``ConversationTools`` over in-memory providers (ViOla's ``ToolRegistry`` minus I/O)."""
+    """``ConversationTools`` over in-memory providers (AloSM's ``ToolRegistry`` minus I/O)."""
 
     def __init__(self, providers: SimpleNamespace, queue: FakeQueue, hub: FakeHub | None = None) -> None:
         self._providers = providers
@@ -254,10 +254,10 @@ class FakeTools:
         client_idempotency_key: str | None = None,
     ) -> CreateBookingOutput:
         if actor.role is not UserRole.OPERATOR and actor.phone != payload.customer_phone_masked:
-            raise ViolaError(ErrorCode.UNAUTHORIZED, "Cuộc gọi không thuộc tài khoản này.")
+            raise EngineError(ErrorCode.UNAUTHORIZED, "Cuộc gọi không thuộc tài khoản này.")
         customer_id = actor.id if actor.role is UserRole.CUSTOMER else payload.customer_id
         if not customer_id:
-            raise ViolaError(ErrorCode.INVALID_INPUT, "Cuộc gọi này chưa có danh tính khách hàng nên chưa đặt được xe.")
+            raise EngineError(ErrorCode.INVALID_INPUT, "Cuộc gọi này chưa có danh tính khách hàng nên chưa đặt được xe.")
         blockers = booking_blockers(payload.pickup, payload.destination)
         if blockers:
             raise BookingNotAllowed(blockers)

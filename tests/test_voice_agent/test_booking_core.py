@@ -13,7 +13,7 @@ from src.backend.services.engine_tools import EngineTools
 from src.core.commands import BookingConfirm, ScheduleChoose, VehicleChoose, parse_command
 from src.core.domain.draft import BookingDraft
 from src.core.engine.conversation.recording import RecordingSink
-from src.core.engine.domain import CallStatus, ErrorCode, HandoffReason, SlotKind, ViolaError
+from src.core.engine.domain import CallStatus, EngineError, ErrorCode, HandoffReason, SlotKind
 from src.core.engine.domain.tools import RequestHandoffInput
 from src.core.engine.snapshot_bridge import quote_fingerprint
 from src.voice_agent.booking_core.agent_mixin import CoreTurnMixin
@@ -134,7 +134,7 @@ async def test_handoff_needs_an_active_record_and_fails_closed_otherwise() -> No
     bad, *_ = _gateway(handoff=json.dumps({"status": "failed"}))
     from tests.test_core.engine.test_machine import CUSTOMER  # noqa: F401
 
-    with pytest.raises(ViolaError) as err:
+    with pytest.raises(EngineError) as err:
         await bad.request_handoff(RequestHandoffInput(payload=runtime.sink.handoff.payload))
     assert err.value.code is ErrorCode.UNAVAILABLE
 

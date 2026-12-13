@@ -13,11 +13,11 @@ from src.core.engine.conversation.extraction import Extraction
 from src.core.engine.domain import (
     AddressSlot,
     CallStatus,
+    EngineError,
     HandoffReason,
     Intent,
     SlotKind,
     TranscriptRole,
-    ViolaError,
     reject_slot,
 )
 from src.core.engine.domain.tools import (
@@ -26,13 +26,13 @@ from src.core.engine.domain.tools import (
 )
 from src.core.nlu.address_extraction import address_or_none
 
-logger = logging.getLogger("viola")
+logger = logging.getLogger("alosm.engine")
 
 
 class SlotsMixin:
     """Address slots: lookup, confirmation, rejection and candidate choice."""
 
-    async def _lookup(self, raw: str) -> SearchAddressOutput | ViolaError:
+    async def _lookup(self, raw: str) -> SearchAddressOutput | EngineError:
         """The slow half of resolving a slot: network only, no state.
 
         Separated so two addresses can be looked up at once. Applying the
@@ -42,11 +42,11 @@ class SlotsMixin:
         """
         try:
             return await self._tools.search_address(SearchAddressInput(query=raw))
-        except ViolaError as error:
+        except EngineError as error:
             return error
 
-    async def _apply_lookup(self, slot: SlotKind, raw: str, outcome: SearchAddressOutput | ViolaError) -> None:
-        if isinstance(outcome, ViolaError):
+    async def _apply_lookup(self, slot: SlotKind, raw: str, outcome: SearchAddressOutput | EngineError) -> None:
+        if isinstance(outcome, EngineError):
             await self._update(last_error="Dịch vụ tìm địa chỉ không phản hồi.")
             # Reached only when the map provider *and* its fallback are both
             # down (``FallbackGeocoder``), so there is nothing left to retry —
@@ -107,7 +107,7 @@ class SlotsMixin:
             # `max_recognition_failures`, an ambiguous address has
             # `max_address_clarifications` — and an unclear intent had none. A
             # customer opening with "xin chào" was handed to an operator before
-            # ViOla had asked them anything.
+            # AloSM had asked them anything.
             attempts = self._snapshot.intent_attempts + 1
             await self._update(intent_confidence=reading.intent_confidence, intent_attempts=attempts)
             if attempts > self._config.max_recognition_failures:

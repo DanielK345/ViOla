@@ -18,7 +18,7 @@ class ErrorCode(StrEnum):
     UNAVAILABLE = "UNAVAILABLE"
 
 
-class ViolaError(Exception):
+class EngineError(Exception):
     """An error the customer or operator is allowed to see.
 
     ``message`` is Vietnamese customer-facing copy. It must never contain raw
@@ -32,7 +32,7 @@ class ViolaError(Exception):
         self.recoverable = recoverable
 
 
-class BookingNotAllowed(ViolaError):  # noqa: N818 - public name kept for parity with ViOla
+class BookingNotAllowed(EngineError):  # noqa: N818 - public name kept for parity with AloSM
     """A ride was requested while a booking precondition was unmet.
 
     Product invariant (``AGENTS.md``): never book until both pickup and

@@ -23,10 +23,10 @@ from src.core.engine.domain import (
     BookingNotAllowed,
     BookingStatus,
     CallStatus,
+    EngineError,
     ErrorCode,
     ScheduleKind,
     SlotKind,
-    ViolaError,
     booking_blockers,
     booking_idempotency_key,
 )
@@ -215,12 +215,12 @@ async def test_a_geocoder_outage_is_said_out_loud() -> None:
 
 
 async def test_search_address_translates_provider_errors() -> None:
-    with pytest.raises(ViolaError) as timeout:
+    with pytest.raises(EngineError) as timeout:
         await _tools(geocoder=FakeGeocoder(MapProviderTimeoutError("slow"))).search_address(
             SearchAddressInput(query="Hồ Gươm")
         )
     assert timeout.value.code is ErrorCode.PROVIDER_TIMEOUT
-    with pytest.raises(ViolaError) as down:
+    with pytest.raises(EngineError) as down:
         await _tools(geocoder=FakeGeocoder(MapProviderUnavailableError("x"))).search_address(
             SearchAddressInput(query="Hồ Gươm")
         )
@@ -259,21 +259,21 @@ async def test_quote_fare_rejects_an_unknown_vehicle_and_a_missing_route() -> No
     tools = _tools()
     pickup = to_engine_candidate(_place("hồ gươm"))
     destination = to_engine_candidate(_place("times city"))
-    with pytest.raises(ViolaError) as bad:
+    with pytest.raises(EngineError) as bad:
         await tools.quote_fare(QuoteFareInput(pickup=pickup, destination=destination, vehicle_id="SPACESHIP"))
     assert bad.value.code is ErrorCode.INVALID_INPUT
 
     lost = _tools(router=FakeRouter(error=RouteNotFoundError("none")))
-    with pytest.raises(ViolaError) as no_route:
+    with pytest.raises(EngineError) as no_route:
         await lost.quote_fare(QuoteFareInput(pickup=pickup, destination=destination, vehicle_id="CAR_4"))
     assert no_route.value.code is ErrorCode.NOT_FOUND
 
 
 async def test_side_effect_tools_fail_closed_when_nothing_is_wired() -> None:
     tools = EngineTools(geocoder=FakeGeocoder(), router=FakeRouter())  # type: ignore[arg-type]
-    with pytest.raises(ViolaError):
+    with pytest.raises(EngineError):
         await tools.create_booking(None, actor=CUSTOMER)  # type: ignore[arg-type]
-    with pytest.raises(ViolaError):
+    with pytest.raises(EngineError):
         await tools.request_handoff(None)  # type: ignore[arg-type]
     assert tools.operators_available() is None
     assert CreateBookingInput and RequestHandoffInput  # contracts stay importable from here

@@ -32,6 +32,7 @@ from src.core.engine.domain import (
     CallSnapshot,
     CallStatus,
     EndRequest,
+    EngineError,
     ErrorCode,
     HandoffReason,
     Intent,
@@ -41,7 +42,6 @@ from src.core.engine.domain import (
     TranscriptEntry,
     TranscriptRole,
     UserRole,
-    ViolaError,
 )
 from tests.test_core.engine.support import FakeHub as HitlHub
 from tests.test_core.engine.support import FakeQueue as QueueStore
@@ -120,7 +120,7 @@ async def started() -> tuple[ConversationMachine, RecordingSink]:
 class TestGreeting:
     async def test_the_call_greets_and_then_waits_for_the_customer(self) -> None:
         _, sink = await started()
-        assert sink.said[0].startswith("ViOla xin nghe")
+        assert sink.said[0].startswith("AloSM xin nghe")
         assert sink.last_state.status is CallStatus.COLLECTING_INTENT
 
     async def test_starting_twice_does_not_greet_twice(self) -> None:
@@ -497,7 +497,7 @@ class TestEscalation:
         await machine.start()
 
         async def refuse(_payload):
-            raise ViolaError(ErrorCode.UNAVAILABLE, "hàng đợi không phản hồi")
+            raise EngineError(ErrorCode.UNAVAILABLE, "hàng đợi không phản hồi")
 
         machine._tools.request_handoff = refuse  # type: ignore[method-assign]
 
@@ -546,7 +546,7 @@ class TestEscalation:
 
         If the customer's client could keep confirming slots, choosing a
         vehicle or clearing an address, the live snapshot would drift away from
-        what the operator was handed — and ViOla would keep talking on a call
+        what the operator was handed — and AloSM would keep talking on a call
         it no longer owns.
         """
         machine, sink = await started()
@@ -588,7 +588,7 @@ class TestEscalation:
     async def test_a_greeting_is_answered_with_a_question_not_a_handoff(self) -> None:
         """Reported from a live call: "xin chào" reached an operator at once.
 
-        ViOla had not asked the customer anything yet. Handing someone to a
+        AloSM had not asked the customer anything yet. Handing someone to a
         human before finding out what they want is not a fallback, it is a
         failure to start the conversation.
         """
@@ -598,7 +598,7 @@ class TestEscalation:
         assert machine.snapshot.handoff_reason is None
         assert sink.handoffs == []
         # And answered the way a person answers a greeting, not with a menu.
-        assert sink.said_matching("ViOla nghe đây")
+        assert sink.said_matching("AloSM nghe đây")
 
     async def test_unrelated_speech_escalates_once_the_asking_runs_out(self) -> None:
         """The escape hatch stays; it just is not the first move."""
@@ -669,7 +669,7 @@ class TestToolFailure:
 
     @staticmethod
     async def _unavailable(*_args, **_kwargs):
-        raise ViolaError(ErrorCode.UNAVAILABLE, "Dịch vụ không phản hồi.")
+        raise EngineError(ErrorCode.UNAVAILABLE, "Dịch vụ không phản hồi.")
 
     async def test_a_geocoder_outage_escalates(self) -> None:
         machine, sink = await started()
@@ -714,7 +714,7 @@ class TestToolFailure:
         """The transfer alone is not an explanation.
 
         A caller who has just read out an address and is passed to a human
-        without a word assumes ViOla did not hear them, and starts the whole
+        without a word assumes AloSM did not hear them, and starts the whole
         call over — the one outcome the handoff summary exists to prevent.
         """
         machine, sink = await started()
@@ -808,7 +808,7 @@ class TestNobodyOnDuty:
 
     async def test_not_knowing_is_not_the_same_as_nobody(self) -> None:
         # A registry built without a hub answers `None`. Reading that as zero
-        # would have ViOla telling every caller in every such setup that the
+        # would have AloSM telling every caller in every such setup that the
         # office is empty.
         machine, sink = await started()
 
@@ -982,7 +982,7 @@ def build_with_extractor(extractor) -> tuple[ConversationMachine, RecordingSink]
 
 
 class TestAnsweringTheQuestionAsked:
-    """A turn that answers ViOla's question is not also raw material.
+    """A turn that answers AloSM's question is not also raw material.
 
     Reported from a live call: saying "xe 4 chỗ" sent the conversation back to
     the destination, which the customer had already confirmed. The turn went to
@@ -1268,7 +1268,7 @@ class TestSpokenCancel:
         assert "phải không ạ" in sink.said[-1]
 
     async def test_cancelling_a_booked_ride_goes_to_a_human(self) -> None:
-        """ViOla has no cancel tool, so it must not accept the request."""
+        """AloSM has no cancel tool, so it must not accept the request."""
         machine, sink = await booked()
 
         await machine.submit_utterance("Hủy chuyến")
@@ -1313,9 +1313,9 @@ class TestSpokenCancel:
 
 
 class TestSelfIntroduction:
-    """«ViOla là ai / làm được gì» is answered, then the call resumes.
+    """«AloSM là ai / làm được gì» is answered, then the call resumes.
 
-    This is the one question outside booking and fare that ViOla should not
+    This is the one question outside booking and fare that AloSM should not
     refuse: the scope guard's "xin lỗi, tôi chỉ hỗ trợ đặt xe" is both a
     refusal and, awkwardly, the answer. It is also the question a first-time
     caller is most likely to open with, so the intro must not cost an intent
@@ -1374,7 +1374,7 @@ class TestSelfIntroduction:
         assert machine.snapshot.pickup.raw is not None
 
     async def test_the_greeting_is_not_repeated_after_an_opening_intro(self) -> None:
-        # "ViOla xin nghe" is how the phone is answered. Hearing it a second
+        # "AloSM xin nghe" is how the phone is answered. Hearing it a second
         # time reads as the call having restarted — and the top of the call is
         # exactly where this question gets asked.
         machine, sink = await started()

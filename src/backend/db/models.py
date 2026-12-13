@@ -143,7 +143,7 @@ class Booking(Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
     pickup: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
     destination: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
-    # Mirrors ViOla's trips.schedule_json. In P-160 the booking is the durable
+    # Mirrors AloSM's trips.schedule_json. In P-160 the booking is the durable
     # ride request; Trip is created later for dispatch status.
     schedule: Mapped[dict | None] = mapped_column("schedule_json", JSON_DOCUMENT, nullable=True)
     vehicle_type: Mapped[str | None] = mapped_column(String(20), nullable=True)

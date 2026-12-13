@@ -28,12 +28,12 @@ from src.core.engine.domain import (
     AuthUser,
     Booking,
     CallSnapshot,
+    EngineError,
     ErrorCode,
     HandoffReason,
     ScheduleKind,
     SlotKind,
     UserRole,
-    ViolaError,
 )
 from src.core.engine.domain.tools import CreateBookingInput, RequestHandoffInput
 from src.core.engine.snapshot_bridge import is_current_fingerprint, snapshot_from_call
@@ -79,10 +79,10 @@ class _ShadowTools:
         return getattr(self._inner, name)
 
     async def create_booking(self, payload: CreateBookingInput, **_: object):  # type: ignore[no-untyped-def]
-        raise ViolaError(ErrorCode.UNAVAILABLE, "shadow")
+        raise EngineError(ErrorCode.UNAVAILABLE, "shadow")
 
     async def request_handoff(self, payload: RequestHandoffInput):  # type: ignore[no-untyped-def]
-        raise ViolaError(ErrorCode.UNAVAILABLE, "shadow")
+        raise EngineError(ErrorCode.UNAVAILABLE, "shadow")
 
 
 class CoreRuntime:
@@ -165,7 +165,7 @@ class CoreRuntime:
 
         try:
             return await self.machine.submit_utterance(text, confidence)
-        except ViolaError:
+        except EngineError:
             logger.exception("engine turn failed")
             return False
 

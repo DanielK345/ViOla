@@ -25,7 +25,7 @@ class AudioBudget:
     #: recognizer feeds ~1.4 KB chunks; anything this big is not a voice frame.
     max_frame_bytes: int
     #: Total bytes a whole call may hand to the recognizer. The default in
-    #: ``viola_api.config`` is ~10 minutes at 32 KB/s.
+    #: the gateway config is ~10 minutes at 32 KB/s.
     max_session_bytes: int
 
     def check_frame(self, size: int) -> bool:

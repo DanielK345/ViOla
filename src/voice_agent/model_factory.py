@@ -17,7 +17,7 @@ def build_llm(settings: LiveKitVoiceSettings):
             from livekit.plugins import openai
         except ImportError as exc:  # pragma: no cover - depends on optional plugin
             raise RuntimeError("LIVEKIT_LLM_PROVIDER=groq requires the livekit-plugins-openai package.") from exc
-        # Groq speaks the OpenAI chat-completions protocol (the ViOla prototype uses it the same way).
+        # Groq speaks the OpenAI chat-completions protocol (the AloSM prototype uses it the same way).
         # Strict tool schemas are an OpenAI-only feature, so they are off, as for the plugin's own
         # compatible-provider constructors.
         return openai.LLM(
@@ -55,7 +55,7 @@ def build_llm(settings: LiveKitVoiceSettings):
 
 
 def build_tts(settings: LiveKitVoiceSettings):
-    """Build TTS: Blaze (the ViOla voice), Google, OpenAI, or LiveKit Inference."""
+    """Build TTS: Blaze (the AloSM voice), Google, OpenAI, or LiveKit Inference."""
 
     if settings.livekit_tts_provider == "blaze":
         from src.voice_agent.blaze import BlazeTTS

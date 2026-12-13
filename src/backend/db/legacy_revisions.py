@@ -1,7 +1,7 @@
 """Rewrite the revision ids of databases migrated before the chain was cleaned up.
 
 The chain was linearised and renamed: the empty merge revision went away and four
-unreleased revisions were squashed into ``0008_viola_alignment``. A database stamped
+unreleased revisions were squashed into ``0008_ops_alignment``. A database stamped
 with an old id would otherwise fail with "Can't locate revision". Each mapping below
 points at the new revision whose schema is *identical* to what that old id had applied.
 """
@@ -16,6 +16,7 @@ LEGACY_TO_CURRENT: dict[str, str] = {
     "acc88dbc1e83": "0006_route_quotes",
     "0006_livekit_handoff_context": "0007_livekit_handoff_room",
     "0011_voice_call_metadata": "0009_runtime_settings",
+    "0008_viola_alignment": "0008_ops_alignment",
 }
 
 # Old ids whose applied set of changes no longer exists as a single revision. Guessing one would

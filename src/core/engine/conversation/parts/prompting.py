@@ -13,17 +13,17 @@ from src.core.engine.conversation.contracts import (
 from src.core.engine.conversation.flow import ActionKind, next_action, read_back
 from src.core.engine.domain import (
     CallStatus,
+    EngineError,
     HandoffReason,
     Intent,
     ScheduleKind,
     SlotKind,
-    ViolaError,
 )
 from src.core.engine.domain.tools import (
     QuoteFareInput,
 )
 
-logger = logging.getLogger("viola")
+logger = logging.getLogger("alosm.engine")
 
 
 class PromptingMixin:
@@ -99,11 +99,11 @@ class PromptingMixin:
             result = await self._tools.quote_fare(
                 QuoteFareInput(pickup=pickup, destination=destination, vehicle_id=snapshot.vehicle_id)
             )
-        except ViolaError:
+        except EngineError:
             await self._update(last_error="Không lấy được giá cước.")
             # Why, then who — see ``prompts.FARE_LOOKUP_DOWN``. The customer
             # has just picked a car and is waiting for a number; a silent
-            # transfer reads as ViOla having given up on them.
+            # transfer reads as AloSM having given up on them.
             await self._say(prompts.FARE_LOOKUP_DOWN)
             await self._escalate(HandoffReason.TOOL_FAILURE)
             return
