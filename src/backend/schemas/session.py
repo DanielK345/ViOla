@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from src.backend.schemas.common import LocationDTO
 
@@ -48,6 +48,42 @@ class SessionMessageResponseDTO(BaseModel):
     message: str
     state: dict[str, object]
     booking: dict[str, object] | None = None
+    snapshot: dict[str, object] | None = None
+    transcript_entries: list[dict[str, object]] = Field(default_factory=list)
+    booking_detail: dict[str, object] | None = None
+
+
+class SessionCommandDTO(BaseModel):
+    """Validated UI action against the active, server-owned conversation."""
+
+    type: Literal[
+        "slot.choose",
+        "slot.confirm",
+        "slot.reject",
+        "vehicle.choose",
+        "schedule.choose",
+        "booking.confirm",
+        "handoff.request",
+    ]
+    slot: Literal["pickup", "destination"] | None = None
+    candidate_id: str | None = None
+    vehicle_id: str | None = None
+    kind: Literal["NOW", "LATER"] | None = None
+    text: str | None = Field(default=None, max_length=2000)
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def check_command_fields(self) -> "SessionCommandDTO":
+        required = {
+            "slot.choose": ("slot", "candidate_id"),
+            "slot.confirm": ("slot",),
+            "slot.reject": ("slot",),
+            "vehicle.choose": ("vehicle_id",),
+            "schedule.choose": ("kind",),
+        }.get(self.type, ())
+        if any(getattr(self, field) is None for field in required):
+            raise ValueError(f"Thiếu dữ liệu cho lệnh {self.type}")
+        return self
 
 
 class SessionFeedbackDTO(BaseModel):

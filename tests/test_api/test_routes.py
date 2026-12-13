@@ -125,6 +125,35 @@ async def test_create_session_rebinds_token_without_logging_user_out(client):
 
 
 @pytest.mark.asyncio
+async def test_text_session_start_and_message_return_the_engine_snapshot(client):
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"phone": "0901234567", "password": "Password123!"},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    created = await client.post(
+        "/api/v1/sessions",
+        json={"channel": "WEB_TEXT", "device_id": "browser"},
+        headers=headers,
+    )
+    session_id = created.json()["session_id"]
+
+    started = await client.post(f"/api/v1/sessions/{session_id}/start", headers=headers)
+    assert started.status_code == 200
+    assert started.json()["snapshot"]["call_id"] == session_id
+    assert started.json()["transcript_entries"][0]["role"] == "agent"
+
+    message = await client.post(
+        f"/api/v1/sessions/{session_id}/messages",
+        headers=headers,
+        json={"message": "Xin chào", "source": "TEXT"},
+    )
+    assert message.status_code == 200
+    assert message.json()["snapshot"] is not None
+    assert {item["role"] for item in message.json()["transcript_entries"]} >= {"customer", "agent"}
+
+
+@pytest.mark.asyncio
 async def test_session_message_requires_auth_header(client):
     login = await client.post(
         "/api/v1/auth/login",

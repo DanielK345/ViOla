@@ -22,7 +22,19 @@ from src.backend.services.maps_service import MapsService
 from src.backend.services.quote_service import QuoteService
 from src.core.engine.conversation import ConversationConfig, ConversationMachine, summarize_for_operator
 from src.core.engine.conversation.recording import RecordingSink
-from src.core.engine.domain import AuthUser, Booking, CallSnapshot, CallStatus, EndRequest, UserRole
+from src.core.engine.domain import (
+    AuthUser,
+    Booking,
+    CallSnapshot,
+    CallStatus,
+    EndRequest,
+    HandoffReason,
+    ScheduleKind,
+    SlotKind,
+    TranscriptEntry,
+    UserRole,
+)
+from src.core.engine.snapshot_bridge import snapshot_from_call
 
 ENGINE_KEY = "engine"
 _FALLBACK_MESSAGE = "Em đang hỗ trợ anh/chị."
@@ -70,19 +82,38 @@ class EngineTextService:
         self._tools_factory = tools_factory or _default_tools
         self._handoffs = handoffs or HandoffService()
 
-    async def handle(
-        self,
-        session: dict[str, object],
-        session_id: str,
-        text: str,
-        confidence: float | None = None,
-    ) -> dict[str, object]:
-        """Apply one customer turn to ``session`` (mutated in place) and return the widget response."""
-
+    def _machine(
+        self, session: dict[str, object], session_id: str
+    ) -> tuple[RecordingSink, IssuedQuotes, ConversationMachine]:
         user_id = str(session.get("user_id") or "")
+        sink = RecordingSink()
+        restored, booking, transcript = _restore(session)
+        issued = _restore_quotes(session)
+        machine: ConversationMachine | None = None
 
         async def create_handoff(reason: str) -> str:
-            snapshot = sink.snapshot
+            snapshot = sink.snapshot or (machine.snapshot if machine is not None else None)
+            bridged = (
+                snapshot_from_call(
+                    snapshot,
+                    session_id=session_id,
+                    booking=sink.booking,
+                    handoff_id=str(session.get("handoff_id") or "") or None,
+                )
+                if snapshot is not None
+                else None
+            )
+            bridge_data = bridged.model_dump(mode="json") if bridged is not None else None
+            booking_state = {
+                "pickup": bridge_data.get("pickup", {}).get("selected") if bridge_data else None,
+                "destination": bridge_data.get("dropoff", {}).get("selected") if bridge_data else None,
+                "vehicle_type": bridge_data.get("vehicle", {}).get("selected") if bridge_data else None,
+                "quote": bridge_data.get("quote") if bridge_data else None,
+                "confirmation_status": "confirmed"
+                if snapshot and snapshot.status is CallStatus.READY_TO_BOOK
+                else "not_requested",
+                "booking": bridge_data.get("booking") if bridge_data else None,
+            }
             record = await self._handoffs.create_handoff_durable(
                 {
                     "session_id": session_id,
@@ -92,14 +123,18 @@ class EngineTextService:
                     else "USER_REQUEST",
                     "summary": summarize_for_operator(snapshot) if snapshot else reason,
                     "queue": "GENERAL_OPERATOR",
+                    "context_snapshot": {
+                        "snapshot": bridge_data,
+                        "booking_state": booking_state,
+                        "transcript": [entry.model_dump(mode="json") for entry in machine.transcript]
+                        if machine is not None
+                        else [],
+                    },
                 }
             )
             session["handoff_id"] = record["handoff_id"]
             return json.dumps({"status": "pending", "handoff_id": record["handoff_id"]})
 
-        sink = RecordingSink()
-        restored = _restore(session)
-        issued = _restore_quotes(session)
         machine = ConversationMachine(
             call_id=session_id,
             actor=AuthUser(id=user_id, role=UserRole.CUSTOMER, display_name="Khách", phone=None),
@@ -107,35 +142,114 @@ class EngineTextService:
             sink=sink,
             config=ConversationConfig(),
             started_at=int(time.time() * 1000),
-            snapshot=restored[0],
+            snapshot=restored,
+            transcript=transcript,
         )
-        if restored[1] is not None:
-            sink.booking = restored[1]
-        if restored[0] is None:
-            await machine.start()
-            sink.spoken.clear()  # the widget shows its own greeting
+        sink.booking = booking
+        return sink, issued, machine
 
-        sink.snapshot = machine.snapshot
-        await machine.submit_utterance(text, confidence)
-        call = machine.snapshot
-
+    @staticmethod
+    def _save(
+        session: dict[str, object], sink: RecordingSink, issued: IssuedQuotes, machine: ConversationMachine
+    ) -> None:
+        snapshot = machine.snapshot
         session["agent_state"] = {
             ENGINE_KEY: {
-                "snapshot": call.model_dump(mode="json"),
+                "snapshot": snapshot.model_dump(mode="json"),
                 "booking": sink.booking.model_dump(mode="json") if sink.booking else None,
                 "quotes": [{"key": list(key), **quote.to_json()} for key, quote in issued.items()],
+                "transcript": [entry.model_dump(mode="json") for entry in machine.transcript],
             }
         }
-        return _respond(session, call, sink.booking, " ".join(sink.spoken))
+
+    @staticmethod
+    def _response(
+        session: dict[str, object], sink: RecordingSink, machine: ConversationMachine, *, delta_from: int
+    ) -> dict[str, object]:
+        snapshot = machine.snapshot
+        response = _respond(session, snapshot, sink.booking, " ".join(sink.spoken))
+        response["snapshot"] = snapshot.model_dump(mode="json")
+        response["transcript_entries"] = [entry.model_dump(mode="json") for entry in machine.transcript[delta_from:]]
+        response["booking_detail"] = sink.booking.model_dump(mode="json") if sink.booking else None
+        return response
+
+    async def start(self, session: dict[str, object], session_id: str) -> dict[str, object]:
+        """Start the server-owned call and publish its initial greeting/snapshot."""
+        sink, issued, machine = self._machine(session, session_id)
+        before = len(machine.transcript)
+        if not machine.transcript:
+            await machine.start()
+        self._save(session, sink, issued, machine)
+        return self._response(session, sink, machine, delta_from=before)
+
+    async def handle(
+        self,
+        session: dict[str, object],
+        session_id: str,
+        text: str,
+        confidence: float | None = None,
+    ) -> dict[str, object]:
+        """Apply one customer turn to ``session`` and return the updated read model."""
+        sink, issued, machine = self._machine(session, session_id)
+        if not machine.transcript:
+            await machine.start()
+            sink.spoken.clear()  # the first reply is to the user's actual utterance
+        before = len(machine.transcript)
+        await machine.submit_utterance(text, confidence)
+        self._save(session, sink, issued, machine)
+        return self._response(session, sink, machine, delta_from=before)
+
+    async def command(
+        self, session: dict[str, object], session_id: str, command: dict[str, object]
+    ) -> tuple[dict[str, object], bool]:
+        """Apply a typed UI action through the same guarded state machine."""
+        sink, issued, machine = self._machine(session, session_id)
+        if not machine.transcript:
+            await machine.start()
+            sink.spoken.clear()
+        before = len(machine.transcript)
+        kind = str(command["type"])
+        if kind == "slot.choose":
+            applied = await machine.choose_candidate(SlotKind(str(command["slot"])), str(command["candidate_id"]))
+        elif kind == "slot.confirm":
+            applied = await machine.confirm_slot(SlotKind(str(command["slot"])))
+        elif kind == "slot.reject":
+            applied = await machine.reject_slot(SlotKind(str(command["slot"])))
+        elif kind == "vehicle.choose":
+            applied = await machine.choose_vehicle(str(command["vehicle_id"]))
+        elif kind == "schedule.choose":
+            applied = await machine.choose_schedule(
+                ScheduleKind(str(command["kind"])),
+                str(command["text"]) if command.get("text") is not None else None,
+            )
+        elif kind == "booking.confirm":
+            applied = await machine.confirm_booking()
+        elif kind == "handoff.request":
+            reason = HandoffReason(str(command.get("reason") or "CUSTOMER_REQUESTED"))
+            applied = await machine.escalate(reason)
+        else:  # defensive if this service is called without the request DTO
+            raise ValueError("Lệnh hội thoại không được hỗ trợ")
+        self._save(session, sink, issued, machine)
+        return self._response(session, sink, machine, delta_from=before), applied
 
 
-def _restore(session: dict[str, object]) -> tuple[CallSnapshot | None, Booking | None]:
+def _restore(
+    session: dict[str, object],
+) -> tuple[CallSnapshot | None, Booking | None, list[TranscriptEntry]]:
     raw = session.get("agent_state")
     engine = raw.get(ENGINE_KEY) if isinstance(raw, dict) else None
     if not isinstance(engine, dict) or not engine.get("snapshot"):
-        return None, None
+        return None, None, []
     booking = Booking.model_validate(engine["booking"]) if engine.get("booking") else None
-    return CallSnapshot.model_validate(engine["snapshot"]), booking
+    transcript = engine.get("transcript")
+    restored_transcript = [
+        entry for entry in (transcript if isinstance(transcript, list) else []) if isinstance(entry, dict)
+    ]
+    return (
+        CallSnapshot.model_validate(engine["snapshot"]),
+        booking,
+        [TranscriptEntry.model_validate(entry) for entry in restored_transcript],
+    )
 
 
 def _restore_quotes(session: dict[str, object]) -> IssuedQuotes:

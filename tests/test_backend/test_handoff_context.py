@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from src.backend.services.handoff_context import MASKED_PLACE, MAX_TRANSCRIPT_ENTRIES, safe_snapshot, safe_transcript
 from src.backend.services.handoff_privacy import sanitize_handoff_payload
+from src.core.engine.domain import HandoffReason
 
 SAFE = frozenset({"local_gazetteer"})
 
@@ -100,3 +101,10 @@ def test_a_handoff_carries_the_latest_snapshot_and_transcript_through_the_saniti
 
 def test_a_handoff_without_context_stays_without_context():
     assert sanitize_handoff_payload({"session_id": "ses_1"})["context_snapshot"] is None
+
+
+def test_viola_handoff_reasons_survive_the_operator_privacy_projection():
+    for reason in HandoffReason:
+        safe = sanitize_handoff_payload({"reason_code": reason.value})
+        assert safe["reason_code"] == reason.value
+        assert safe["reason"]

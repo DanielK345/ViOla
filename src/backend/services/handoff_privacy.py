@@ -29,6 +29,14 @@ _SAFE_REASON_LABELS = {
     "COMPLAINT": "Khiếu nại của khách hàng",
     "LOST_ITEM": "Sự cố thất lạc đồ",
     "LOW_STT_CONFIDENCE": "Nhận diện giọng nói không rõ",
+    "LOW_INTENT_CONFIDENCE": "Chưa xác định rõ nhu cầu của khách",
+    "REPEATED_RECOGNITION_FAILURE": "Nhận diện nhiều lần không thành công",
+    "ADDRESS_DISAMBIGUATION_EXHAUSTED": "Không xác định được địa điểm yêu cầu",
+    "TOOL_FAILURE": "Dịch vụ xử lý yêu cầu gặp lỗi",
+    "UNSUPPORTED_REQUEST": "Yêu cầu cần tổng đài viên hỗ trợ",
+    "CUSTOMER_REQUESTED": "Khách yêu cầu gặp tổng đài viên",
+    "SUSPECTED_INJECTION": "Yêu cầu cần được tổng đài viên kiểm tra",
+    "TURN_LIMIT_EXCEEDED": "Đã vượt quá số lượt hỗ trợ tự động",
     "RETRY_LIMIT": "Quá số lần thử",
     "CRITICAL_TOOL_ERROR": "Lỗi xử lý yêu cầu",
     "SIDE_EFFECT_RECONCILIATION": "Cần đối soát thao tác",
@@ -51,9 +59,7 @@ _SAFE_QUEUES = frozenset(
 )
 _SAFE_PENDING_ACTIONS = frozenset({"CONTINUE_BOOKING"})
 _SAFE_STATUSES = frozenset({"pending", "accepted", "connected", "resolved", "failed"})
-_SAFE_RESOLUTION_REASONS = frozenset(
-    {"BOOKED", "ANSWERED", "ESCALATED", "CUSTOMER_LEFT", "NO_RIDE_NEEDED", "OTHER"}
-)
+_SAFE_RESOLUTION_REASONS = frozenset({"BOOKED", "ANSWERED", "ESCALATED", "CUSTOMER_LEFT", "NO_RIDE_NEEDED", "OTHER"})
 _SAFE_VEHICLES = frozenset({"MOTORBIKE", "CAR_4", "CAR_7", "LUXURY"})
 _SAFE_CONFIRMATION_STATUSES = frozenset({"not_requested", "awaiting", "confirmed"})
 _SAFE_FAILURE_CODES = frozenset(

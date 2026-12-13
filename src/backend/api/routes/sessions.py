@@ -6,6 +6,7 @@ from src.backend.schemas.session import (
     CreateSessionDTO,
     EndSessionDTO,
     EndSessionResponseDTO,
+    SessionCommandDTO,
     SessionCreatedDTO,
     SessionDTO,
     SessionFeedbackDTO,
@@ -174,6 +175,39 @@ async def send_message(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=_SESSION_AUTH_MESSAGE,
         ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/{session_id}/start", response_model=SessionMessageResponseDTO)
+async def start_conversation(
+    session_id: str,
+    authorization: str | None = Header(default=None),
+) -> SessionMessageResponseDTO:
+    """Initialize the engine and return the greeting plus its initial snapshot."""
+    await _require_session_access(session_id, authorization)
+    try:
+        return SessionMessageResponseDTO(**await controller.service.start_conversation_durable(session_id))
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=_SESSION_AUTH_MESSAGE) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/{session_id}/commands", response_model=SessionMessageResponseDTO)
+async def execute_conversation_command(
+    session_id: str,
+    request: SessionCommandDTO,
+    authorization: str | None = Header(default=None),
+) -> SessionMessageResponseDTO:
+    """Apply a typed control from the call UI through the server-owned engine."""
+    await _require_session_access(session_id, authorization)
+    try:
+        return SessionMessageResponseDTO(
+            **await controller.service.process_command_durable(session_id, request.model_dump(exclude_none=True))
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=_SESSION_AUTH_MESSAGE) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 

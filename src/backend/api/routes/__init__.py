@@ -15,6 +15,7 @@ from src.backend.api.routes.quotes import router as quotes_router
 from src.backend.api.routes.sessions import router as sessions_router
 from src.backend.api.routes.settings import router as settings_router
 from src.backend.api.routes.trips import router as trips_router
+from src.backend.api.routes.vehicles import router as vehicles_router
 from src.voice_agent.config import get_livekit_voice_settings
 
 router = APIRouter()
@@ -29,10 +30,10 @@ router.include_router(livekit_router)
 router.include_router(policies_router)
 router.include_router(quotes_router)
 router.include_router(trips_router)
+router.include_router(vehicles_router)
 router.include_router(settings_router)
 router.include_router(maps_router)
 router.include_router(maps_route_router)
-
 
 
 @router.get("/status")

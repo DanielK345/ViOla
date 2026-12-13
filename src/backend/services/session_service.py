@@ -12,8 +12,6 @@ if TYPE_CHECKING:
     from src.backend.services.engine_text_service import EngineTextService
 
 
-
-
 class SessionService:
     sessions: dict[str, dict[str, object]] = {}
     _engine: EngineTextService | None = None
@@ -31,8 +29,6 @@ class SessionService:
     def __init__(self, repository: PersistenceRepository | None = None) -> None:
         self._repository = repository or PersistenceRepository()
         self._durable = get_settings().app_env != "test"
-
-
 
     async def create_session_durable(
         self,
@@ -291,13 +287,64 @@ class SessionService:
             )
         return response
 
+    async def start_conversation_durable(self, session_id: str) -> dict[str, object]:
+        """Start the conversation engine and persist its initial snapshot."""
+        session = await self._repository.get_session(session_id) if self._durable else self.sessions.get(session_id)
+        if session is None:
+            raise KeyError("Không tìm thấy phiên hội thoại")
+        if session.get("status") != "ACTIVE":
+            raise ValueError("Phiên hội thoại đã kết thúc")
+        original_version = int(session.get("version") or 1)
+        response = await self._engine_text().start(session, session_id)
+        if self._durable:
+            persisted = await self._repository.update_session(session_id, session, expected_version=original_version)
+            if persisted is None:
+                raise ValueError("SESSION_CONCURRENT_UPDATE")
+        return response
 
-
-
-
-
-
-
+    async def process_command_durable(self, session_id: str, command: dict[str, object]) -> dict[str, object]:
+        """Apply a validated UI command and store its redacted transcript delta."""
+        session = await self._repository.get_session(session_id) if self._durable else self.sessions.get(session_id)
+        if session is None:
+            raise KeyError("Không tìm thấy phiên hội thoại")
+        if session.get("status") != "ACTIVE":
+            raise ValueError("Phiên hội thoại đã kết thúc")
+        original_version = int(session.get("version") or 1)
+        response, applied = await self._engine_text().command(session, session_id, command)
+        response["applied"] = applied
+        response["command"] = command.get("type")
+        transcript = response.get("transcript_entries")
+        user_text = (
+            " ".join(
+                str(entry.get("text", ""))
+                for entry in transcript
+                if isinstance(entry, dict) and entry.get("role") == "customer"
+            )
+            if isinstance(transcript, list)
+            else ""
+        )
+        self._log_conversation_turn(
+            session,
+            user_message=user_text,
+            source="TEXT",
+            stt_confidence=None,
+            response=response,
+        )
+        if self._durable:
+            persisted = await self._repository.update_session(session_id, session, expected_version=original_version)
+            if persisted is None:
+                raise ValueError("SESSION_CONCURRENT_UPDATE")
+            if user_text or response.get("message"):
+                await self._repository.append_messages(
+                    session_id=session_id,
+                    turn_id=str(response.get("message_id", "command")),
+                    user_text=user_text,
+                    agent_text=str(response.get("message", "")),
+                    source="TEXT",
+                    confidence=None,
+                    action=str(response.get("action", "")),
+                )
+        return response
 
     @classmethod
     def _log_conversation_turn(

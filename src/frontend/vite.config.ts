@@ -1,64 +1,50 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import path from 'path'
+import path from 'node:path'
 
-// https://vite.dev/config/
-export default defineConfig(({ mode }) => {
-  const projectRoot = path.resolve(import.meta.dirname, '../..')
-  const env = loadEnv(mode, projectRoot, '')
-  const proxyTarget =
-    env.VITE_BACKEND_PROXY_TARGET?.trim() ||
-    env.VITE_API_URL?.trim() ||
-    env.VITE_API_BASE_URL?.trim() ||
-    'http://127.0.0.1:8000'
+import { maplibreWorkerAssets } from './vite-plugins/maplibre-worker.ts'
 
-  return {
-    // The repository keeps one root .env for backend, worker and frontend.
-    // Without envDir, Vite only searches src/frontend and VITE_API_URL is lost.
-    envDir: projectRoot,
-    plugins: [react(), tailwindcss()],
-    resolve: {
-      alias: {
-        '@': path.resolve(import.meta.dirname, './src'),
+// Same three plugins as v1, for the same reason: `maplibreWorkerAssets` copies
+// MapLibre's worker into the build — see that file for why no bundler emits it
+// on its own.
+//
+// `--mode fake` pins `VITE_API_MODE` here rather than through an env file,
+// because Vite loads `.env.local` in every mode.
+//
+// Port 5175, not 5173/5174: v0 and v1 keep theirs so all three run at once.
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), maplibreWorkerAssets()],
+  optimizeDeps: {
+    exclude: ['maplibre-gl'],
+  },
+  resolve: {
+    alias: {
+      '@': path.resolve(import.meta.dirname, './src'),
+    },
+  },
+  define:
+    mode === 'fake' ? { 'import.meta.env.VITE_API_MODE': JSON.stringify('fake') } : {},
+  server: {
+    host: '127.0.0.1',
+    port: 5175,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+      '/health': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+      '/ready': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: 'ws://127.0.0.1:8000',
+        ws: true,
       },
     },
-    build: {
-      chunkSizeWarningLimit: 600,
-      rollupOptions: {
-        output: {
-          manualChunks(id) {
-            if (!id.includes('/node_modules/')) return undefined
-            if (['react', 'react-dom', 'react-router-dom'].some((name) => id.includes(`/node_modules/${name}/`))) {
-              return 'vendor'
-            }
-            if (id.includes('/node_modules/@tanstack/react-query/')) return 'query'
-            if (
-              ['/node_modules/livekit-client/', '/node_modules/@livekit/components-react/'].some((name) =>
-                id.includes(name),
-              )
-            ) {
-              return 'livekit'
-            }
-            if (
-              ['/node_modules/react-hook-form/', '/node_modules/zod/', '/node_modules/@hookform/resolvers/'].some(
-                (name) => id.includes(name),
-              )
-            ) {
-              return 'form'
-            }
-            return undefined
-          },
-        },
-      },
-    },
-    server: {
-      proxy: {
-        '/api': {
-          target: proxyTarget,
-          changeOrigin: true,
-        },
-      },
-    },
-  }
-})
+  },
+}))
