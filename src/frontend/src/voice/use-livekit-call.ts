@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Room, RoomEvent, Track } from 'livekit-client'
+import { ParticipantKind, Room, RoomEvent, Track } from 'livekit-client'
 
 import { ApiError, api } from '@/api'
 import type { CallSnapshot, HandoffProgress, TranscriptEntry, VehicleOption } from '@/lib/types'
@@ -7,7 +7,21 @@ import { EMPTY_SLOT } from '@/lib/types'
 import { evaluateBookingReadiness } from '@/lib/booking-guard'
 import type { CallController, UseCallOptions } from './use-call-socket'
 
-const BOOKING_STATE_TOPICS = new Set(['alosm.booking_state.v1', 'alosm.booking_state.v2'])
+const BOOKING_STATE_V1 = 'alosm.booking_state.v1'
+const BOOKING_STATE_V2 = 'alosm.booking_state.v2'
+const RPC_TIMEOUT_MS = 8_000
+
+/** What the worker answers to a UI command. Anything else is treated as a failed call. */
+type CommandReply = { ok: boolean; error?: string }
+
+/** Why a command was refused, in words the customer can act on. */
+const REFUSAL_TEXT: Record<string, string> = {
+  QUOTE_STALE: 'Giá đã thay đổi. Anh/chị xem lại giá mới rồi xác nhận lại nhé.',
+  NO_QUOTE: 'Chưa có báo giá để xác nhận.',
+  FORBIDDEN: 'Lệnh này không được phép từ thiết bị này.',
+  INVALID_COMMAND: 'Lệnh không hợp lệ.',
+  AGENT_UNAVAILABLE: 'Trợ lý chưa sẵn sàng. Anh/chị thử lại sau giây lát.',
+}
 
 function pendingSnapshot(callId: string): CallSnapshot {
   return {
@@ -76,14 +90,25 @@ function slot(value: unknown) {
   }
 }
 
-function statusFrom(value: string, handoffStatus: string | null): CallSnapshot['status'] {
+function statusFrom(value: string, handoffStatus: string | null, hasBooking = false): CallSnapshot['status'] {
   if (value === 'HANDOFF' || handoffStatus) {
     return handoffStatus === 'connected' || handoffStatus === 'accepted' ? 'HUMAN_ACTIVE' : 'HANDOFF_PENDING'
   }
   if (value === 'BOOKED') return 'COMPLETED'
   if (value === 'AWAITING_CONFIRMATION' || value === 'QUOTED') return 'READY_TO_BOOK'
-  if (value === 'ENDED') return 'FAILED'
+  if (value === 'ENDED') return hasBooking ? 'COMPLETED' : 'FAILED'
   return 'COLLECTING_PICKUP'
+}
+
+function scheduleFrom(schedule: Record<string, unknown>): NonNullable<CallSnapshot['schedule']> {
+  const kind = String(schedule.kind ?? '').toLowerCase()
+  const later = kind === 'scheduled' || kind === 'later'
+  const at = typeof schedule.pickup_at === 'string' ? Date.parse(schedule.pickup_at) : Number.NaN
+  return {
+    kind: later ? 'LATER' : 'NOW',
+    atEpochMs: later && Number.isFinite(at) ? at : null,
+    display: String(schedule.raw ?? schedule.display ?? (later ? 'Đã hẹn giờ' : 'Đặt ngay')),
+  }
 }
 
 function snapshotFromVoiceState(
@@ -118,18 +143,17 @@ function snapshotFromVoiceState(
   return {
     ...current,
     callId: String(raw.call_id ?? raw.session_id ?? current.callId),
-    status: statusFrom(snapshotStatus, typeof handoff?.status === 'string' ? handoff.status : (handoffId ? 'pending' : null)),
+    status: statusFrom(
+      snapshotStatus,
+      typeof handoff?.status === 'string' ? handoff.status : (handoffId ? 'pending' : null),
+      typeof booking?.booking_id === 'string',
+    ),
     intent: String(raw.intent ?? 'BOOK_RIDE').toUpperCase() as CallSnapshot['intent'],
     intentConfidence: 1,
     pickup,
     destination,
     vehicleId,
-    schedule: schedule ? {
-      kind: String(schedule.kind ?? '').toLowerCase() === 'scheduled' || String(schedule.kind ?? '').toLowerCase() === 'later'
-        ? 'LATER' : 'NOW',
-      atEpochMs: null,
-      display: String(schedule.raw ?? schedule.display ?? 'Đặt ngay'),
-    } : null,
+    schedule: schedule ? scheduleFrom(schedule) : null,
     fare,
     tripReference: typeof booking?.booking_id === 'string' ? booking.booking_id : current.tripReference,
     handoffReason: handoffId ? 'CUSTOMER_REQUESTED' : null,
@@ -175,6 +199,7 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
   snapshotRef.current = snapshot
   vehiclesRef.current = vehicles
   const roomRef = useRef<Room | null>(null)
+  const addTranscriptRef = useRef<(role: TranscriptEntry['role'], text: string) => void>(() => {})
   const sessionIdRef = useRef<string | null>(null)
   const callIdRef = useRef('')
   const startedRef = useRef(false)
@@ -182,6 +207,11 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
   const transcriptSequenceRef = useRef(0)
   const audioElementsRef = useRef(new Set<HTMLMediaElement>())
   const audioMutedRef = useRef(false)
+  // v2 is the booking state of record. v1 still arrives (failures, operator takeover) and must not
+  // overwrite it, or the screen flips between two descriptions of the same call on every turn.
+  const sawV2Ref = useRef(false)
+  const revisionRef = useRef(-1)
+  const fingerprintRef = useRef<string | null>(null)
   const callbacksRef = useRef({ onBooked, onHandedOff })
   callbacksRef.current = { onBooked, onHandedOff }
 
@@ -189,6 +219,30 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
     let cancelled = false
     void api().listVehicles().then((items) => !cancelled && setVehicles(items)).catch(() => {})
     return () => { cancelled = true }
+  }, [])
+
+  /**
+   * One line per LiveKit transcription segment. A customer's words arrive as a stream of growing interim
+   * results and then a final one; each belongs to the same segment, so it replaces the line instead of adding one.
+   */
+  const upsertSegment = useCallback((role: TranscriptEntry['role'], text: string, segmentId: string | undefined, final: boolean) => {
+    const clean = text.trim()
+    if (!clean) return
+    if (role === 'customer' && !final) {
+      setLiveTranscript(clean)
+      return
+    }
+    if (!segmentId) {
+      addTranscriptRef.current(role, clean)
+      return
+    }
+    const id = `livekit-${callIdRef.current}-${segmentId}`
+    setTranscript((current) => {
+      const index = current.findIndex((item) => item.id === id)
+      if (index >= 0) return current.map((item, i) => (i === index ? { ...item, text: clean, final: true } : item))
+      return [...current, { id, role, text: clean, at: Date.now(), final: true }]
+    })
+    if (role === 'customer') setLiveTranscript('')
   }, [])
 
   const addTranscript = useCallback((role: TranscriptEntry['role'], text: string) => {
@@ -210,8 +264,11 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
     })
     if (role === 'customer') setLiveTranscript('')
   }, [])
+  addTranscriptRef.current = addTranscript
 
   const applyBookingState = useCallback((raw: Record<string, unknown>) => {
+    const quoteView = object(raw.quote)
+    fingerprintRef.current = typeof quoteView?.fingerprint === 'string' ? quoteView.fingerprint : null
     const next = snapshotFromVoiceState(raw, snapshotRef.current, vehiclesRef.current)
     snapshotRef.current = next
     setSnapshot(next)
@@ -275,15 +332,31 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
       room.registerTextStreamHandler('lk.transcription', (reader, participantInfo) => {
         void reader.readAll().then((text) => {
           const identity = participantInfo.identity.toLowerCase()
-          addTranscript(identity.startsWith('customer-') ? 'customer' : identity.startsWith('operator-') ? 'operator' : 'agent', text)
+          const role = identity.startsWith('customer-') ? 'customer' : identity.startsWith('operator-') ? 'operator' : 'agent'
+          // Attributes are read after the stream closes: the trailer is where LiveKit marks a segment final.
+          const attributes = reader.info.attributes ?? {}
+          upsertSegment(role, text, attributes['lk.segment_id'], attributes['lk.transcription_final'] !== 'false')
         }).catch(() => {})
       })
       const applyData = (payload: Uint8Array, _participant?: unknown, _kind?: unknown, topic?: string) => {
-        if (!topic || !BOOKING_STATE_TOPICS.has(topic)) return
+        if (topic !== BOOKING_STATE_V1 && topic !== BOOKING_STATE_V2) return
         try {
           const decoded = JSON.parse(new TextDecoder().decode(payload)) as unknown
           const state = object(decoded)
-          if (state) applyBookingState(state)
+          if (!state) return
+          if (topic === BOOKING_STATE_V2) {
+            const revision = Number(state.revision ?? -1)
+            // The data channel is ordered, but a re-published older snapshot must never rewind the screen.
+            if (Number.isFinite(revision) && revision < revisionRef.current) return
+            sawV2Ref.current = true
+            revisionRef.current = Number.isFinite(revision) ? revision : revisionRef.current
+            applyBookingState(state)
+          } else if (sawV2Ref.current) {
+            // Only the failure notice is v1-only; the rest would contradict the v2 snapshot.
+            setServiceError(failureText(state.failure))
+          } else {
+            applyBookingState(state)
+          }
         } catch {
           setServiceError('Không đọc được trạng thái cuộc gọi từ LiveKit.')
         }
@@ -335,7 +408,7 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
     } finally {
       setBusy(false)
     }
-  }, [addTranscript, applyBookingState])
+  }, [addTranscript, applyBookingState, upsertSegment])
 
   const sendText = useCallback(async (text: string) => {
     const message = text.trim()
@@ -361,26 +434,92 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
     }
   }, [addTranscript])
 
-  const sendCommandText = useCallback((text: string) => sendText(text), [sendText])
+  const agentIdentity = useCallback((): string | undefined => {
+    const room = roomRef.current
+    if (!room) return undefined
+    for (const participant of room.remoteParticipants.values()) {
+      if (participant.kind === ParticipantKind.AGENT) return participant.identity
+    }
+    return undefined
+  }, [])
+
+  /** One typed UI command over LiveKit RPC. Never throws: a failure comes back as `{ ok: false, error }`. */
+  const sendCommand = useCallback(async (method: string, payload: Record<string, unknown> = {}): Promise<CommandReply> => {
+    const room = roomRef.current
+    const destinationIdentity = agentIdentity()
+    if (!room || room.state !== 'connected' || !destinationIdentity) return { ok: false, error: 'AGENT_UNAVAILABLE' }
+    try {
+      const raw = await room.localParticipant.performRpc({
+        destinationIdentity,
+        method,
+        payload: JSON.stringify(payload),
+        responseTimeout: RPC_TIMEOUT_MS,
+      })
+      const reply = object(JSON.parse(raw))
+      if (reply && typeof reply.ok === 'boolean') {
+        return { ok: reply.ok, error: typeof reply.error === 'string' ? reply.error : undefined }
+      }
+      return { ok: false, error: 'BAD_RESPONSE' }
+    } catch {
+      return { ok: false, error: 'RPC_FAILED' }
+    }
+  }, [agentIdentity])
+
+  /**
+   * Prefer the typed command: it is exact, and it skips the language model. If the worker cannot be reached
+   * by RPC the same intent goes as a sentence instead, so the button still does something. A rejected
+   * command is shown to the customer and is not retried as text, because the worker said no on purpose.
+   */
+  const runCommand = useCallback(async (method: string, payload: Record<string, unknown>, fallbackText?: string) => {
+    const reply = await sendCommand(method, payload)
+    if (reply.ok) return
+    const transport = reply.error === 'AGENT_UNAVAILABLE' || reply.error === 'RPC_FAILED' || reply.error === 'BAD_RESPONSE'
+    if (transport && fallbackText) {
+      await sendText(fallbackText)
+      return
+    }
+    setRefusedCommand((reply.error && REFUSAL_TEXT[reply.error]) || 'Trợ lý chưa xử lý được thao tác này. Anh/chị nói hoặc nhắn lại giúp em.')
+  }, [sendCommand, sendText])
+
+  const slotName = (kind: 'pickup' | 'destination') => (kind === 'pickup' ? 'pickup' : 'dropoff')
+  const slotLabel = (kind: 'pickup' | 'destination') => (kind === 'pickup' ? 'điểm đón' : 'điểm đến')
+
   const chooseCandidate = useCallback(async (kind: 'pickup' | 'destination', candidateId: string) => {
     const candidate = snapshot[kind].candidates.find((item) => item.id === candidateId)
-    if (candidate) await sendCommandText(`Tôi chọn ${candidate.displayAddress} làm ${kind === 'pickup' ? 'điểm đón' : 'điểm đến'}.`)
-  }, [sendCommandText, snapshot])
+    if (!candidate) return
+    await runCommand('slot.choose', { slot: slotName(kind), place_id: candidate.id },
+      `Tôi chọn ${candidate.displayAddress} làm ${slotLabel(kind)}.`)
+  }, [runCommand, snapshot])
   const confirmSlot = useCallback(async (kind: 'pickup' | 'destination') => {
-    await sendCommandText(`Tôi xác nhận ${kind === 'pickup' ? 'điểm đón' : 'điểm đến'} này.`)
-  }, [sendCommandText])
+    await runCommand('slot.confirm', { slot: slotName(kind) }, `Tôi xác nhận ${slotLabel(kind)} này.`)
+  }, [runCommand])
   const correctSlot = useCallback(async (kind: 'pickup' | 'destination') => {
-    await sendCommandText(`Tôi muốn sửa ${kind === 'pickup' ? 'điểm đón' : 'điểm đến'}.`)
-  }, [sendCommandText])
+    await runCommand('slot.reject', { slot: slotName(kind) }, `Tôi muốn sửa ${slotLabel(kind)}.`)
+  }, [runCommand])
   const chooseVehicle = useCallback(async (vehicleId: string) => {
     const vehicle = vehicles.find((item) => item.id === vehicleId)
-    await sendCommandText(`Tôi chọn ${vehicle?.label ?? vehicleId}.`)
-  }, [sendCommandText, vehicles])
+    await runCommand('vehicle.choose', { vehicle_type: vehicleId }, `Tôi chọn ${vehicle?.label ?? vehicleId}.`)
+  }, [runCommand, vehicles])
   const chooseSchedule = useCallback(async (kind: 'NOW' | 'LATER', text?: string) => {
-    await sendCommandText(kind === 'NOW' ? 'Tôi muốn đặt xe ngay bây giờ.' : `Tôi muốn đặt xe ${text ?? 'vào thời gian đã nói'}.`)
-  }, [sendCommandText])
-  const confirmBooking = useCallback(async () => sendCommandText('Tôi xác nhận đặt chuyến với thông tin và giá đã báo.'), [sendCommandText])
-  const escalate = useCallback(async (reason: string) => sendCommandText(`Tôi muốn gặp tổng đài viên. Lý do: ${reason}.`), [sendCommandText])
+    if (kind === 'NOW') {
+      await runCommand('schedule.choose', { kind: 'now' }, 'Tôi muốn đặt xe ngay bây giờ.')
+      return
+    }
+    // A time said in words ("8 giờ sáng mai") is for the worker's own parser, so it goes as speech would.
+    await sendText(`Tôi muốn đặt xe ${text ?? 'vào thời gian đã nói'}.`)
+  }, [runCommand, sendText])
+  const confirmBooking = useCallback(async () => {
+    const fingerprint = fingerprintRef.current
+    if (!fingerprint) {
+      setRefusedCommand(REFUSAL_TEXT.NO_QUOTE)
+      return
+    }
+    // No text fallback: the fingerprint is what ties this tap to the price on screen.
+    await runCommand('booking.confirm', { quote_fingerprint: fingerprint })
+  }, [runCommand])
+  const escalate = useCallback(async (reason: string) => {
+    await runCommand('handoff.request', { reason: reason.slice(0, 240) }, `Tôi muốn gặp tổng đài viên. Lý do: ${reason}.`)
+  }, [runCommand])
 
   const sendChatMessage = useCallback(async (text: string) => {
     const id = handoff?.queueEntryId
@@ -565,7 +704,7 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
       && handoff?.status !== 'ABANDONED',
     chatClosed: handoff?.status === 'RESOLVED' || handoff?.status === 'ABANDONED',
     sendChatMessage,
-    bargeIn: () => {},
+    bargeIn: () => { void sendCommand('tts.cancel') },
     setAudioMuted,
     endCall,
   } as CallController

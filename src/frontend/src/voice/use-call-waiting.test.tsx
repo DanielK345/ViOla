@@ -16,7 +16,7 @@ import { cleanup, renderHook } from '@testing-library/react'
 
 import { setSessionToken } from '@/api/session-token'
 import type { ServerEvent } from './call-socket'
-import { useCall } from './use-call'
+import { useSocketCall as useCall } from './use-call-socket'
 
 class FakeWebSocket {
   static OPEN = 1

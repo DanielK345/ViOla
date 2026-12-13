@@ -36,7 +36,7 @@ vi.mock('@/api', () => ({
   api: () => ({ listVehicles: () => Promise.resolve([]) }),
 }))
 
-const { useCall } = await import('./use-call')
+const { useSocketCall: useCall } = await import('./use-call-socket')
 
 function errorFrame(message: string, recoverable: boolean): ServerEvent {
   return { type: 'error', code: 'UNAVAILABLE', message, recoverable } as ServerEvent

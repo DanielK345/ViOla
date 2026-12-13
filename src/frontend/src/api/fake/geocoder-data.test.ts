@@ -15,7 +15,7 @@ import { lookupAddress, normalizeQuery } from './geocoder-data'
  */
 const FIXTURE = path.resolve(
   import.meta.dirname,
-  '../../../../tests/fixtures/normalize_parity.json',
+  '../../../../../tests/fixtures/normalize_parity.json',
 )
 
 type ParityCase = { why: string; input: string; expected: string }

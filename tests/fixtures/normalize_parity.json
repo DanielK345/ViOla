@@ -1,0 +1,132 @@
+[
+  {
+    "why": "dấu tiếng Việt",
+    "input": "Vincom Bà Triệu",
+    "expected": "vincom ba trieu"
+  },
+  {
+    "why": "Đ hoa đầu từ",
+    "input": "Đường Bà Triệu",
+    "expected": "duong ba trieu"
+  },
+  {
+    "why": "đ thường giữa tên",
+    "input": "Ngõ Đình Đông",
+    "expected": "ngo dinh dong"
+  },
+  {
+    "why": "gạch nối",
+    "input": "Landmark-72",
+    "expected": "landmark 72"
+  },
+  {
+    "why": "dấu chấm",
+    "input": "Dr. Binh",
+    "expected": "dr binh"
+  },
+  {
+    "why": "chấm dính chữ",
+    "input": "Đ.Bà Triệu",
+    "expected": "d ba trieu"
+  },
+  {
+    "why": "gạch chéo",
+    "input": "Số 1/2A ngõ 5",
+    "expected": "so 1 2a ngo 5"
+  },
+  {
+    "why": "gạch dưới giữ nguyên",
+    "input": "Dr. Binh Tele_Clinic",
+    "expected": "dr binh tele_clinic"
+  },
+  {
+    "why": "ngoặc đơn",
+    "input": "Bờ Hồ (Hồ Gươm)",
+    "expected": "bo ho ho guom"
+  },
+  {
+    "why": "dấu phần trăm",
+    "input": "100% Thịt",
+    "expected": "100 thit"
+  },
+  {
+    "why": "en dash U+2013",
+    "input": "A – B",
+    "expected": "a b"
+  },
+  {
+    "why": "em dash U+2014",
+    "input": "A — B",
+    "expected": "a b"
+  },
+  {
+    "why": "ampersand",
+    "input": "Nha khoa & Thẩm mỹ DND",
+    "expected": "nha khoa tham my dnd"
+  },
+  {
+    "why": "dấu phẩy",
+    "input": "Chợ Đồng Xuân, Hà Nội",
+    "expected": "cho dong xuan ha noi"
+  },
+  {
+    "why": "chuỗi rỗng",
+    "input": "",
+    "expected": ""
+  },
+  {
+    "why": "chỉ dấu câu",
+    "input": "!!!",
+    "expected": ""
+  },
+  {
+    "why": "chỉ khoảng trắng",
+    "input": "   ",
+    "expected": ""
+  },
+  {
+    "why": "tab và xuống dòng",
+    "input": "A\tB\nC",
+    "expected": "a b c"
+  },
+  {
+    "why": "khoảng trắng lặp",
+    "input": "A  B    C",
+    "expected": "a b c"
+  },
+  {
+    "why": "mixed hoa + gạch nối",
+    "input": "ĐHQG-HCM",
+    "expected": "dhqg hcm"
+  },
+  {
+    "why": "case thực tế từ OSM",
+    "input": "Quán Ăn Ngon - Phan Bội Châu",
+    "expected": "quan an ngon phan boi chau"
+  },
+  {
+    "why": "chữ có sừng ơ ư",
+    "input": "Vườn hoa Lý Thái Tổ",
+    "expected": "vuon hoa ly thai to"
+  },
+  {
+    "why": "chuỗi rất dài",
+    "input": "Trường Trung học phổ thông Đinh Tiên Hoàng - Ba Đình (Phố Chương Dương Độ, Quận Hoàn Kiếm, Thành phố Hà Nội) — cơ sở 2",
+    "expected": "truong trung hoc pho thong dinh tien hoang ba dinh pho chuong duong do quan hoan kiem thanh pho ha noi co so 2"
+  },
+  {
+    "why": "chữ Hán",
+    "input": "Phở 北京",
+    "expected": "pho 北京"
+  },
+  {
+    "why": "Latin mở rộng Æ",
+    "input": "Café Æther",
+    "expected": "cafe æther"
+  },
+  {
+    "why": "chữ ß tiếng Đức",
+    "input": "Straße 5",
+    "expected": "straße 5"
+  }
+]
