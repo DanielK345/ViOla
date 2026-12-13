@@ -3,54 +3,42 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
 
-from livekit import rtc
 from livekit.agents import (
     AgentServer,
-    AgentSession,
-    APIConnectOptions,
     JobContext,
     JobProcess,
     cli,
     inference,
-    llm,
     stt,
-    tts,
     vad,
 )
-from livekit.agents.voice.agent_session import SessionConnectOptions
-from livekit.agents.voice.events import ErrorEvent
-from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions, TextInputEvent, TextInputOptions
+from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions, TextInputOptions
 
-from src.backend.services.handoff_service import HandoffService
 from src.backend.services.knowledge_service import KnowledgeService
 from src.backend.services.pricing_service import PricingService
 from src.voice_agent.agent import AloSMAgent
-from src.voice_agent.config import LiveKitVoiceSettings, get_livekit_voice_settings
-from src.voice_agent.model_factory import build_llm, build_stt, build_tts, tts_voice_map
+from src.voice_agent.config import get_livekit_voice_settings
+from src.voice_agent.lifecycle.audio_track_logging import register_room_audio_track_logging
+from src.voice_agent.lifecycle.greeting import request_initial_greeting
+from src.voice_agent.lifecycle.operator_takeover import register_operator_takeover
+from src.voice_agent.lifecycle.provider_failure import register_provider_failure_sync
+from src.voice_agent.lifecycle.text_input import _handle_text_input
+from src.voice_agent.model_factory import build_stt, tts_voice_map
 from src.voice_agent.observability import LiveKitSessionObserver, SessionEventLog
 from src.voice_agent.persistence import DatabaseVoiceStateStore, VoiceStateStore
-from src.voice_agent.session_data import AloSMSessionData, FailureCode, FallbackAction, HandoffState
+from src.voice_agent.restore import restore_session_data
+from src.voice_agent.session_data import AloSMSessionData
+from src.voice_agent.session_factory import build_agent_session, build_session_data
 from src.voice_agent.state_sync import publish_booking_state
 from src.voice_agent.transcript_rewrite import build_transcript_rewriter
-from src.voice_agent.tts_text import vietnamese_currency_tts_transform
+from src.voice_agent.worker_logging import _configure_worker_console_logging
 
 logger = logging.getLogger(__name__)
 
 
-async def _handle_text_input(session: AgentSession, event: TextInputEvent) -> None:
-    """Route chat text through a forced LiveKit interruption.
-
-    The default RoomIO callback uses a non-forced interruption and can reject
-    text sent while the current speech explicitly disallows interruptions.
-    """
-    async with session._claim_user_turn():
-        await session.interrupt(force=True)
-        session.generate_reply(user_input=event.text)
 
 
 _STATE_STORE_KEY = "alosm_voice_state_store"
@@ -59,233 +47,16 @@ _PREWARMED_VAD_KEY = "alosm_prewarmed_vad"
 _PREWARMED_STT_KEY = "alosm_prewarmed_stt"
 _PREWARMED_KNOWLEDGE_KEY = "alosm_prewarmed_knowledge"
 _PREWARMED_PRICING_KEY = "alosm_prewarmed_pricing"
-_NOISY_WORKER_LOGGERS = ("grpc", "grpc._cython.cygrpc", "livekit.agents")
 
 
-def _configure_worker_console_logging() -> None:
-    """Keep the terminal focused on application voice events and real failures."""
-
-    for logger_name in _NOISY_WORKER_LOGGERS:
-        logging.getLogger(logger_name).setLevel(logging.WARNING)
-    for logger_name in (
-        "src.voice_agent.observability",
-        "src.voice_agent.persistence",
-        "src.voice_agent.tasks.booking",
-        "src.voice_agent.state_sync",
-        "src.backend.services.booking_service",
-    ):
-        logging.getLogger(logger_name).setLevel(logging.INFO)
 
 
-def register_room_audio_track_logging(ctx: JobContext, event_log: SessionEventLog) -> None:
-    """Log each audio publication once so overlapping voices have an owner and SID."""
-
-    room = ctx.room
-
-    def emit_audio_track(action: str, direction: str, publication: object, participant: object) -> None:
-        if getattr(publication, "kind", None) != rtc.TrackKind.KIND_AUDIO:
-            return
-        event_log.emit(
-            "room_audio_track",
-            action=action,
-            direction=direction,
-            owner_identity=getattr(participant, "identity", None),
-            owner_sid=getattr(participant, "sid", None),
-            track_sid=getattr(publication, "sid", None),
-            track_name=getattr(publication, "name", None),
-            muted=getattr(publication, "muted", None),
-        )
-
-    def on_local_track_published(publication: object, _: object) -> None:
-        emit_audio_track("published", "outgoing", publication, room.local_participant)
-
-    def on_local_track_unpublished(publication: object) -> None:
-        emit_audio_track("unpublished", "outgoing", publication, room.local_participant)
-
-    def on_track_published(publication: object, participant: object) -> None:
-        emit_audio_track("published", "incoming", publication, participant)
-
-    def on_track_unpublished(publication: object, participant: object) -> None:
-        emit_audio_track("unpublished", "incoming", publication, participant)
-
-    room.on("local_track_published", on_local_track_published)
-    room.on("local_track_unpublished", on_local_track_unpublished)
-    room.on("track_published", on_track_published)
-    room.on("track_unpublished", on_track_unpublished)
-
-    for publication in room.local_participant.track_publications.values():
-        emit_audio_track("present", "outgoing", publication, room.local_participant)
-    for participant in room.remote_participants.values():
-        for publication in participant.track_publications.values():
-            emit_audio_track("present", "incoming", publication, participant)
 
 
-def build_agent_session(
-    settings: LiveKitVoiceSettings,
-    *,
-    userdata: AloSMSessionData | None = None,
-    vad_model: vad.VAD | None = None,
-    stt_model: stt.STT | None = None,
-) -> AgentSession[AloSMSessionData]:
-    """Build the native cascaded pipeline without legacy orchestration adapters."""
-
-    settings.require_configured()
-    userdata = userdata or AloSMSessionData(
-        app_session_id="local-smoke-session",
-        call_id="local-smoke-call",
-        user_id="local-smoke-user",
-        participant_identity="local-smoke-participant",
-        recording_enabled=settings.livekit_record_audio,
-        critical_confidence_threshold=settings.livekit_critical_confidence_threshold,
-    )
-    return AgentSession(
-        userdata=userdata,
-        vad=vad_model if vad_model is not None else inference.VAD(model="silero"),
-        stt=stt_model if stt_model is not None else build_stt(settings),
-        llm=build_llm(settings),
-        tts=build_tts(settings),
-        conn_options=SessionConnectOptions(
-            tts_conn_options=APIConnectOptions(
-                max_retry=settings.livekit_tts_max_retries,
-                retry_interval=settings.livekit_tts_retry_interval_seconds,
-                timeout=settings.livekit_tts_timeout_seconds,
-            )
-        ),
-        tts_text_transforms=[
-            "filter_emoji",
-            "filter_markdown",
-            vietnamese_currency_tts_transform,
-        ],
-        transcription_timeout=settings.livekit_transcription_timeout_seconds,
-        turn_handling={
-            "turn_detection": settings.livekit_turn_detection,
-            "endpointing": {
-                "mode": settings.livekit_endpointing_mode,
-                "min_delay": settings.livekit_endpointing_min_delay_seconds,
-                "max_delay": settings.livekit_endpointing_max_delay_seconds,
-            },
-            "interruption": {
-                "enabled": True,
-                "mode": settings.livekit_interruption_mode,
-                "min_duration": settings.livekit_interruption_min_duration_seconds,
-                "min_words": settings.livekit_interruption_min_words,
-                "false_interruption_timeout": 2.0,
-                "resume_false_interruption": True,
-            },
-            # Booking tools can persist a quote and take several seconds.
-            # Wait for their result before generating speech so an early
-            # preemptive response cannot be cancelled and leave the turn silent.
-            "preemptive_generation": {
-                "enabled": False,
-                "preemptive_tts": False,
-            },
-        },
-    )
 
 
-def build_session_data(ctx: JobContext, settings: LiveKitVoiceSettings) -> AloSMSessionData:
-    """Build privacy-safe business userdata from trusted dispatch metadata."""
-
-    try:
-        metadata = json.loads(ctx.job.metadata or "{}")
-    except (json.JSONDecodeError, TypeError):
-        metadata = {}
-    participant = getattr(ctx.job, "participant", None)
-    participant_identity = str(getattr(participant, "identity", "") or "unknown-participant")
-    app_session_id = str(metadata.get("app_session_id") or ctx.job.id)
-    return AloSMSessionData(
-        app_session_id=app_session_id,
-        call_id=str(ctx.job.id),
-        user_id=participant_identity,
-        participant_identity=participant_identity,
-        consent_granted=True,
-        recording_enabled=settings.livekit_record_audio,
-        critical_confidence_threshold=settings.livekit_critical_confidence_threshold,
-    )
 
 
-async def restore_session_data(
-    userdata: AloSMSessionData,
-    state_store: VoiceStateStore,
-    *,
-    timeout_seconds: float | None = None,
-) -> bool:
-    """Restore a draft before AgentSession starts, with an explicit safe fallback."""
-
-    try:
-        async with asyncio.timeout(timeout_seconds):
-            recovered = await state_store.restore(userdata)
-        return recovered
-    except Exception:
-        logger.exception("failed to restore LiveKit voice state")
-        # A timed-out store is not safe for later writes in the same call. Keep
-        # the conversation available in memory and avoid blocking every tool turn.
-        userdata.persistence_enabled = False
-        userdata.record_failure(
-            "SESSION_RECOVERY_FAILED",
-            "Không thể khôi phục phiên trước; cuộc gọi tiếp tục với trạng thái mới.",
-            fallback_action="none",
-        )
-        return False
-
-
-def _provider_failure(event: ErrorEvent) -> tuple[FailureCode, str, FallbackAction]:
-    kind = f"{type(event.source).__name__} {type(event.error).__name__}".lower()
-    if "stt" in kind:
-        return "STT_UNAVAILABLE", "Nhận dạng giọng nói tạm thời lỗi.", "repeat_or_text"
-    if "tts" in kind:
-        return "TTS_UNAVAILABLE", "Phát giọng nói tạm thời lỗi; bạn có thể đọc tin nhắn.", "retry"
-    return "LLM_UNAVAILABLE", "Tổng đài xử lý tạm thời lỗi.", "retry"
-
-
-def register_provider_failure_sync(
-    session: AgentSession[AloSMSessionData],
-    state_store: VoiceStateStore,
-) -> Callable[[], Awaitable[None]]:
-    """Map native LiveKit provider errors to the public recovery contract."""
-
-    failure_lock = asyncio.Lock()
-    failure_tasks: set[asyncio.Task[None]] = set()
-
-    async def persist_failure(event: ErrorEvent) -> None:
-        # LiveKit already retries errors marked recoverable. Publishing those as
-        # customer-facing failures makes a healthy retry look like an outage.
-        if bool(getattr(event.error, "recoverable", False)):
-            logger.info("LiveKit provider retry in progress source=%s", type(event.source).__name__)
-            return
-
-        # Follow LiveKit's documented continuation strategy. LLM/TTS instances
-        # are recreated on the next turn; STT owns a long-lived stream and needs
-        # the current Agent re-applied to restart it. Text input remains available
-        # through RoomIO while the customer sees the typed fallback state.
-        if isinstance(event.source, stt.STT):
-            current_agent = session.current_agent
-            if current_agent is not None:
-                session.update_agent(current_agent)
-            event.error.recoverable = True
-        elif isinstance(event.source, (llm.LLM, tts.TTS)):
-            event.error.recoverable = True
-
-        async with failure_lock:
-            code, message, fallback = _provider_failure(event)
-            session.userdata.record_failure(code, message, fallback_action=fallback)
-            try:
-                await state_store.save(session.userdata)
-            except Exception:
-                logger.exception("failed to persist LiveKit provider failure")
-            await publish_booking_state(session)
-
-    @session.on("error")
-    def on_error(event: ErrorEvent) -> None:
-        task = asyncio.create_task(persist_failure(event))
-        failure_tasks.add(task)
-        task.add_done_callback(failure_tasks.discard)
-
-    async def drain_failure_tasks() -> None:
-        if failure_tasks:
-            await asyncio.gather(*tuple(failure_tasks), return_exceptions=True)
-
-    return drain_failure_tasks
 
 
 _server_settings = get_livekit_voice_settings()
@@ -381,100 +152,8 @@ async def _timed_restore(
     return recovered, round((time.monotonic() - started) * 1000, 3)
 
 
-def request_initial_greeting(
-    session: AgentSession[AloSMSessionData],
-    *,
-    recovered: bool,
-) -> None:
-    """Schedule a native greeting without an unnecessary LLM turn for new calls."""
-
-    if recovered:
-        session.generate_reply(
-            instructions=(
-                "Nói ngắn gọn rằng đã khôi phục yêu cầu đặt xe trước đó. Tóm tắt đúng trạng thái này: "
-                f"{session.userdata.booking_draft.conversation_summary()}. "
-                "Sau đó hỏi khách có muốn tiếp tục không."
-            ),
-            allow_interruptions=True,
-        )
-        return
-
-    session.say(
-        "Chào bạn, tôi là tổng đài viên AloSM. Bạn vui lòng cho biết yêu cầu đặt xe của mình nhé?",
-        allow_interruptions=True,
-    )
 
 
-def register_operator_takeover(
-    session: AgentSession[AloSMSessionData],
-    state_store: VoiceStateStore,
-) -> Callable[[], Awaitable[None]]:
-    """Stop the AI when an authenticated operator joins the active Room.
-
-    The operator is a normal LiveKit participant with trusted metadata. The
-    backend still owns role/acceptance checks; this hook only reacts to the
-    participant that was allowed into the Room and hands media control over.
-    """
-
-    takeover_lock = asyncio.Lock()
-    takeover_tasks: set[asyncio.Task[None]] = set()
-    takeover_started = False
-
-    async def takeover(participant: object) -> None:
-        nonlocal takeover_started
-        metadata_raw = str(getattr(participant, "metadata", "") or "")
-        try:
-            metadata = json.loads(metadata_raw)
-        except (TypeError, json.JSONDecodeError):
-            return
-        if metadata.get("role") != "operator":
-            return
-        handoff_id = str(metadata.get("handoff_id") or "")
-        operator_id = str(metadata.get("operator_id") or "")
-        current = session.userdata.handoff
-        if not handoff_id or not operator_id or current is None or current.handoff_id != handoff_id:
-            return
-        async with takeover_lock:
-            if takeover_started:
-                return
-            takeover_started = True
-            try:
-                await HandoffService().connect_handoff_durable(handoff_id, operator_id)
-            except Exception:
-                logger.exception("failed to mark operator handoff connected id=%s", handoff_id)
-            session.userdata.handoff = HandoffState(
-                handoff_id=handoff_id,
-                status="connected",
-                reason_code=current.reason_code,
-                operator_id=operator_id,
-                room_name=current.room_name or session.room_io.room.name,
-            )
-            await state_store.save(session.userdata)
-            await publish_booking_state(session)
-            session.interrupt()
-            session.input.set_audio_enabled(False)
-            session.output.set_audio_enabled(False)
-            # LiveKit keeps the customer and operator in the Room after the
-            # agent session shuts down; this prevents the AI from hearing or
-            # speaking over the human takeover.
-            session.shutdown(drain=False)
-
-    def on_participant_connected(participant: object) -> None:
-        task = asyncio.create_task(takeover(participant))
-        takeover_tasks.add(task)
-        task.add_done_callback(takeover_tasks.discard)
-
-    session.room_io.room.on("participant_connected", on_participant_connected)
-    for participant in session.room_io.room.remote_participants.values():
-        on_participant_connected(participant)
-
-    async def drain() -> None:
-        current_task = asyncio.current_task()
-        pending = tuple(task for task in takeover_tasks if task is not current_task)
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
-
-    return drain
 
 
 @server.rtc_session(agent_name=get_livekit_voice_settings().livekit_agent_name)
