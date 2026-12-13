@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -75,4 +74,4 @@ def make_core_factory(*, mode: str, state_store: VoiceStateStore) -> CoreFactory
     return build
 
 
-__all__ = ["CoreFactory", "make_core_factory", "json"]
+__all__ = ["CoreFactory", "make_core_factory"]
