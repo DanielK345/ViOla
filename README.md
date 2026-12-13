@@ -307,7 +307,8 @@ uv run alembic upgrade head     # đầu chuỗi hiện tại: 0009_runtime_sett
 
 ### 2.6 Profile C: đầy đủ voice
 
-Điền các biến sau vào `.env` (tên đầy đủ và giá trị mặc định có trong `.env.example`):
+Điền các biến sau vào `.env` (`.env.example` chỉ liệt kê các biến cần đặt; phần còn lại có mặc định trong
+`src/backend/config.py` và `src/voice_agent/config.py`):
 
 | Nhóm | Biến | Ghi chú |
 |---|---|---|
@@ -324,8 +325,9 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 Có thể thay từng thành phần bằng provider khác: STT `livekit` (Deepgram) / `elevenlabs` / `google`,
-LLM `livekit` / `openai`, TTS `google` / `openai` / `livekit`. Điền khối cấu hình tương ứng trong
-`.env.example`.
+LLM `livekit` / `openai`, TTS `google` / `openai` / `livekit`. Thêm thông tin xác thực của provider đó
+(`OPENAI_API_KEY`, `ELEVEN_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_PROJECT`); các biến còn
+lại của chúng nằm trong `src/voice_agent/config.py`.
 
 ### 2.7 Chạy ba tiến trình
 
@@ -413,10 +415,9 @@ audio, token, credential, tool arguments hay provider payload.
 | `GEOCODING_CACHE_TTL_SECONDS` | Maps | Thời gian nhớ kết quả tìm địa chỉ; `0` là tắt cache |
 | `QUOTE_SIGNING_KEY` | Báo giá bền | Secret tối thiểu 32 ký tự |
 | `FIELD_ENCRYPTION_KEY` | 2FA | Secret tối thiểu 32 ký tự |
-| `AGENT_LLM_ENABLED` | Chat text dùng LLM | Mặc định bật trong `.env.example`; đặt `false` khi smoke |
+| `AGENT_LLM_ENABLED` | Chat text dùng LLM | Mặc định bật; đặt `false` khi smoke (không có trong `.env.example`) |
 | `VITE_API_MODE` | Frontend | `http` (mặc định) hoặc `fake` (prototype offline) |
 | `VITE_GOONG_MAPTILES_KEY` | Bản đồ production | Key công khai, giới hạn referrer |
-| `VITE_MAP_TILE_URL` | Bản đồ | Trống = OpenStreetMap, chỉ để phát triển |
 
 Tile công cộng của OSM và CARTO không được cấp phép cho production; dùng tile của app chủ hoặc Goong.
 Hướng dẫn database: [docs/verification/database.md](docs/verification/database.md).
