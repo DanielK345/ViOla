@@ -28,7 +28,7 @@ import { LiveChatPanel } from './LiveChatPanel';
 import { QueueWaitNotice } from './QueueWaitNotice';
 import { VoiceCallPanel } from './VoiceCallPanel';
 import type { TranscriptEntry } from '@/lib/types';
-import type { VoiceCallController } from '@/voice-call/use-voice-call';
+import type { VoiceCallController } from '@/voice-call/types';
 
 interface WebLayoutProps {
   booking: BookingState;

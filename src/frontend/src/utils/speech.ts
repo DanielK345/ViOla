@@ -68,9 +68,8 @@ export const soundFx = new SoundFX();
  *
  * The prototype spoke with `speechSynthesis` and listened with
  * `webkitSpeechRecognition`, because it had no server to do either. v2 does:
- * the agent's voice arrives as PCM frames on the call socket
- * (`voice/pcm-player.ts`) and the microphone streams up to the gateway's STT
- * (`voice/use-mic-level.ts`). Keeping a second, local pair would have given
+ * the agent's voice and the customer's microphone both travel
+ * through the LiveKit room (`voice/use-livekit-call.ts`). Keeping a second, local pair would have given
  * the screen an opinion about the conversation that the server never had.
  *
  * `soundFx` above stays: those are UI chimes, not speech.

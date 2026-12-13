@@ -5,7 +5,7 @@ import { ApiError, api } from '@/api'
 import type { CallSnapshot, HandoffProgress, TranscriptEntry, VehicleOption } from '@/lib/types'
 import { EMPTY_SLOT } from '@/lib/types'
 import { evaluateBookingReadiness } from '@/lib/booking-guard'
-import type { CallController, UseCallOptions } from './use-call-socket'
+import type { CallController, UseCallOptions } from './call-types'
 
 const BOOKING_STATE_V1 = 'alosm.booking_state.v1'
 const BOOKING_STATE_V2 = 'alosm.booking_state.v2'

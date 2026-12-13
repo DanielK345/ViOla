@@ -18,7 +18,7 @@ import type {
   VehicleOption,
 } from '@/lib/types'
 import { createBrowserTts, type TtsHandle } from './tts'
-import type { CallController, UseCallOptions } from './use-call-socket'
+import type { CallController, UseCallOptions } from './call-types'
 
 function pendingSnapshot(callId: string): CallSnapshot {
   return {

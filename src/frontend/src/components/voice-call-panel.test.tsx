@@ -15,7 +15,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { VoiceCallController } from '@/voice-call/use-voice-call'
+import type { VoiceCallController } from '@/voice-call/types'
 
 import { VoiceCallPanel } from './VoiceCallPanel'
 

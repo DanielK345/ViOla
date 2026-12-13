@@ -45,7 +45,7 @@ import { DispatcherHistoryView } from './DispatcherHistoryView';
 import { ShiftToggle } from './ShiftToggle';
 import { DispatcherMapView } from './DispatcherMapView';
 import { VoiceCallPanel } from './VoiceCallPanel';
-import type { VoiceCallController } from '@/voice-call/use-voice-call';
+import type { VoiceCallController } from '@/voice-call/types';
 import type { TranscriptEntry } from '@/lib/types';
 import { TRANSCRIPT_ROLE_LABEL } from '@/lib/labels';
 import { formatTime } from '@/lib/format';

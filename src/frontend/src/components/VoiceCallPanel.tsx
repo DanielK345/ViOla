@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
 
 import { formatDuration } from '@/lib/format';
-import type { VoiceCallController } from '@/voice-call/use-voice-call';
+import type { VoiceCallController } from '@/voice-call/types';
 
 /**
  * The voice-call control surface, shared by the customer screen and the

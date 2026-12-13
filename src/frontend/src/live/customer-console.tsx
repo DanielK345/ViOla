@@ -14,7 +14,7 @@ import type { SlotKind } from '@/lib/types'
 import { Alert } from '@/ui/primitives'
 import { useCall } from '@/voice/use-call'
 import { useMicLevel } from '@/voice/use-mic-level'
-import { useVoiceCall } from '@/voice-call/use-voice-call'
+import { IDLE_VOICE_CALL } from '@/voice-call/types'
 
 import { bookingStateFrom, carOptionsFrom, lastAgentLineOf, voiceStateFrom } from './call-view-model'
 import { LiveTripMap } from './live-trip-map'
@@ -79,7 +79,7 @@ export function CustomerConsole({
   // The customer already owns the LiveKit room used by the voice agent. An
   // accepted operator joins that same room; opening a second customer call
   // would create a duplicate participant and agent dispatch.
-  const voiceCall = useVoiceCall(null, null, 'customer')
+  const voiceCall = IDLE_VOICE_CALL
 
   // The STT capture above (`mic`) and a voice call's own microphone track
   // are two independent `getUserMedia()` calls for the same physical

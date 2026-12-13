@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Room, RoomEvent, Track } from 'livekit-client'
 
 import { api } from '@/api'
-import type { VoiceCallController, VoiceCallState } from './use-voice-call'
+import type { VoiceCallController, VoiceCallState } from './types'
 
 function supportsLiveKit(): boolean {
   return typeof window !== 'undefined'
