@@ -15,6 +15,7 @@ from src.backend.repositories.persistence.handoff_seats import HandoffSeatMixin
 from src.backend.repositories.persistence.handoffs import HandoffRepositoryMixin
 from src.backend.repositories.persistence.messages import MessageRepositoryMixin
 from src.backend.repositories.persistence.quotes import QuoteRepositoryMixin
+from src.backend.repositories.persistence.runtime_settings import RuntimeSettingsMixin
 from src.backend.repositories.persistence.sessions import SessionRepositoryMixin
 from src.backend.repositories.persistence.settings import SettingsRepositoryMixin
 from src.backend.repositories.persistence.trips import TripRepositoryMixin
@@ -32,6 +33,7 @@ class PersistenceRepository(
     TripRepositoryMixin,
     QuoteRepositoryMixin,
     BookingRepositoryMixin,
+    RuntimeSettingsMixin,
 ):
     def __init__(self, factory: async_sessionmaker[AsyncSession] | None = None) -> None:
         self.factory = factory or get_session_factory()

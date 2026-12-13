@@ -428,3 +428,27 @@ class RouteSnapshot(Base):
     source_data_version: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RuntimeSetting(Base):
+    """A value an admin can change without a deploy. ``version`` makes concurrent edits fail instead of overwrite."""
+
+    __tablename__ = "runtime_settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON_DOCUMENT, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_by: Mapped[str] = mapped_column(String(32), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RuntimeSettingAudit(Base):
+    """Every accepted change, kept even if the setting is later rewritten."""
+
+    __tablename__ = "runtime_setting_audit"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    old_value: Mapped[dict | None] = mapped_column(JSON_DOCUMENT, nullable=True)
+    new_value: Mapped[dict] = mapped_column(JSON_DOCUMENT, nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

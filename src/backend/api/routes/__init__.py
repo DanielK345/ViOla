@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from src.backend.api.deps import get_app_settings
+from src.backend.api.routes.admin import router as admin_router
 from src.backend.api.routes.auth import router as auth_router
 from src.backend.api.routes.bookings import router as bookings_router
 from src.backend.api.routes.handoffs import router as handoffs_router
@@ -19,6 +20,7 @@ from src.voice_agent.config import get_livekit_voice_settings
 router = APIRouter()
 
 router.include_router(auth_router)
+router.include_router(admin_router)
 router.include_router(sessions_router)
 router.include_router(bookings_router)
 router.include_router(handoffs_router)
