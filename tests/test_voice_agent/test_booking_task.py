@@ -929,7 +929,7 @@ def test_normal_route_or_proper_name_is_not_an_explicit_booking_change(message: 
 def test_explicit_booking_change_unknown_field_mapping_fails_safe(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(booking_module, "_CHANGE_FIELD_TARGETS", {})
+    monkeypatch.setattr("src.core.nlu.change_detection._CHANGE_FIELD_TARGETS", {})
 
     assert extract_explicit_booking_change("Đổi điểm đón sang Times City") is None
 

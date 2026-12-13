@@ -5,35 +5,114 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 import time
-import unicodedata
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
 from livekit.agents import AgentTask, RunContext, StopResponse, ToolError, function_tool, llm
 from pydantic import BaseModel, ConfigDict
 
+from src.core.conversation.prompts import (
+    _acknowledgement_followup,
+    _booking_confirmation_prompt,
+    _candidate_clarification_prompt,
+    _next_required_prompt,
+    _selection_followup,
+    _target_label,
+    _vehicle_followup,
+)
+from src.core.domain.draft import BookingDraft
+from src.core.domain.quote import BookingResult, QuoteSnapshot
+from src.core.domain.support import PostBookingSupportState, post_booking_menu_message
+from src.core.domain.types import BookingField, BookingTarget, VehicleType
+from src.core.domain.vehicle import vehicle_spoken_label
+from src.core.nlu.change_detection import (
+    _CHANGE_CUE,
+    _CHANGE_FIELD,
+    _CHANGE_FIELD_TARGETS,
+    _CHANGE_LINKS,
+    _CHANGE_PATTERNS,
+    _CONTEXT_CHANGE_CUE_TOKEN_SEQUENCES,
+    _CONTEXT_CHANGE_LINK_TOKEN_SEQUENCES,
+    _CONTRAST_NEGATION_TOKENS,
+    _CONTRAST_REPLACEMENT_TOKENS,
+    _clean_booking_change_transcript,
+    _consume_change_link,
+    _current_booking_surface_field,
+    _normalize_change_field,
+    extract_contextual_booking_change,
+    extract_explicit_booking_change,
+    has_booking_change_intent,
+)
+from src.core.nlu.confirmation import (
+    _ADDITIONAL_REQUEST_MARKERS,
+    _ALLOWED_CONFIRMATION_PREFIX_TOKENS,
+    _ALLOWED_CONFIRMATION_SUFFIX_TOKENS,
+    _CONFIRMATION_CORE_PHRASES,
+    _MIN_BOOKING_CONFIRMATION_WORDS,
+    _REQUIRED_BOOKING_CONFIRMATION_PHRASE,
+    _confirmation_core_span,
+    _normalize_confirmation,
+    has_additional_driver_request,
+    is_booking_abandonment_request,
+    is_explicit_confirmation,
+)
+from src.core.nlu.place_query import is_valid_place_query
+from src.core.nlu.place_selection import (
+    _CANDIDATE_NUMBER_TOKENS,
+    _LEADING_CANDIDATE_SELECTION,
+    _ORDINAL_MENTION_PATTERN,
+    _ORDINAL_RESELECTION_WINDOW_SECONDS,
+    _RESELECTION_CONFIRMATIONS,
+    _RESELECTION_CUE_PATTERN,
+    _SHORT_CANDIDATE_SELECTION,
+    OrdinalReselectionAction,
+    _candidate_for_ordinal,
+    _candidate_surfaces,
+    _surface_is_negated,
+    can_auto_select_place,
+    grounded_candidate_reselection,
+    grounded_named_place_selection,
+    grounded_ordinal_selection,
+    grounded_ordinal_selection_in_labeled_turn,
+    is_candidate_reselection_confirmation,
+)
+from src.core.nlu.route_extraction import (
+    _ASR_CUTOFF_FRAGMENT_PATTERN,
+    _BARGE_IN_PREFIX_PATTERN,
+    _INVALID_LABELED_PLACE_VALUES,
+    _LABELED_PLACE_FIELD,
+    _LABELED_PLACE_PATTERN,
+    _LABELED_PLACE_VALUE_PREFIXES,
+    _MAX_ROUTE_TRANSCRIPT_CHARS,
+    _ROUTE_DESTINATION_MARKERS,
+    _ROUTE_END_MARKERS,
+    _ROUTE_START_MARKERS,
+    _SPOKEN_FILLER_PATTERN,
+    _clean_labeled_place_value,
+    _first_marker,
+    extract_complete_route,
+    extract_labeled_booking_places,
+)
+from src.core.nlu.token_utils import (
+    _MAX_CHANGE_ENTITY_CHARS,
+    _MAX_CHANGE_ENTITY_TOKENS,
+    _TRAILING_ACTION_TOKEN_PREFIXES,
+    _TRAILING_CONNECTOR_TOKEN_SEQUENCES,
+    _TRAILING_POLITE_SUFFIX_TOKEN_SEQUENCES,
+    _TRAILING_REMARK_TOKEN_PREFIXES,
+    _find_token_sequence,
+    _tokens_start_with,
+    _tokens_start_with_any,
+    _trim_trailing_non_entity_clause,
+)
+from src.core.nlu.vehicle import _VEHICLE_SURFACES, extract_vehicle_type, grounded_vehicle_selection
 from src.voice_agent.persistence import (
     EphemeralVoiceStateStore,
     VoiceStateConflictError,
     VoiceStateStore,
 )
-from src.voice_agent.place_query_validator import is_valid_place_query
-from src.voice_agent.session_data import (
-    VEHICLE_TYPE_ORDER,
-    AloSMSessionData,
-    BookingDraft,
-    BookingField,
-    BookingResult,
-    BookingTarget,
-    PlaceCandidate,
-    PostBookingSupportState,
-    QuoteSnapshot,
-    VehicleType,
-    post_booking_menu_message,
-    vehicle_spoken_label,
-)
+from src.voice_agent.session_data import AloSMSessionData
 from src.voice_agent.state_sync import publish_booking_state
 from src.voice_agent.tools import (
     BookingToolsService,
@@ -43,6 +122,7 @@ from src.voice_agent.tools import (
 from src.voice_agent.transcript_rewrite import TranscriptRewriter, rewrite_livekit_user_turn
 
 logger = logging.getLogger(__name__)
+
 
 _LOW_CONFIDENCE_TRUSTED_PLACE_PROVIDERS = frozenset(
     {"local_gazetteer", "local_landmark_mock", "local_landmark_mock_exact"}
@@ -59,99 +139,9 @@ class BookingOutcome(BaseModel):
 
 
 HandoffHandler = Callable[[str], Awaitable[str]]
+
+
 BookingChangeToken = tuple[BookingField, int]
-
-_REQUIRED_BOOKING_CONFIRMATION_PHRASE = "tôi xác nhận đặt xe"
-_MIN_BOOKING_CONFIRMATION_WORDS = 4
-_CONFIRMATION_CORE_PHRASES = (
-    "xac nhan dat xe",
-    "xac nhan dat chuyen",
-    "dong y dat xe",
-    "dong y dat chuyen",
-    "dung roi dat xe",
-    "dat xe giup toi",
-    "dat xe cho toi",
-)
-_ADDITIONAL_REQUEST_MARKERS = (
-    " nhung ",
-    " tuy nhien ",
-    " dong thoi ",
-    " kem theo ",
-    " va hay ",
-    " voi yeu cau ",
-    " nho tai xe ",
-    " bao tai xe ",
-)
-_ALLOWED_CONFIRMATION_PREFIX_TOKENS = frozenset(
-    {"toi", "vang", "dung", "roi", "xin", "hoan", "toan", "da", "ok"}
-)
-_ALLOWED_CONFIRMATION_SUFFIX_TOKENS = frozenset(
-    {"nay", "nhe", "a", "giup", "toi", "luon", "di", "cho", "minh", "roi", "va", "cam", "on", "ban"}
-)
-
-
-def _normalize_confirmation(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value.casefold().replace("đ", "d"))
-    plain = "".join(char for char in decomposed if not unicodedata.combining(char))
-    normalized = " ".join(re.sub(r"[^a-z0-9]+", " ", plain).split())
-    return normalized.replace("xac nhan dap xe", "xac nhan dat xe")
-
-
-def _confirmation_core_span(normalized: str) -> tuple[int, int] | None:
-    matches = (
-        (normalized.find(phrase), phrase)
-        for phrase in _CONFIRMATION_CORE_PHRASES
-        if phrase in normalized
-    )
-    start, phrase = min(matches, default=(-1, ""), key=lambda item: item[0])
-    return (start, start + len(phrase)) if start >= 0 else None
-
-
-def has_additional_driver_request(value: str) -> bool:
-    """Reject confirmation turns that also contain a driver instruction."""
-
-    normalized = _normalize_confirmation(value)
-    padded = f" {normalized} "
-    if any(marker in padded for marker in _ADDITIONAL_REQUEST_MARKERS):
-        return True
-    core_span = _confirmation_core_span(normalized)
-    if core_span is None:
-        return False
-    start, end = core_span
-    prefix_tokens = normalized[:start].split()
-    suffix_tokens = normalized[end:].split()
-    return any(token not in _ALLOWED_CONFIRMATION_PREFIX_TOKENS for token in prefix_tokens) or any(
-        token not in _ALLOWED_CONFIRMATION_SUFFIX_TOKENS for token in suffix_tokens
-    )
-
-
-def is_explicit_confirmation(value: str) -> bool:
-    normalized = _normalize_confirmation(value)
-    tokens = normalized.split()
-    if len(tokens) < _MIN_BOOKING_CONFIRMATION_WORDS:
-        return False
-    if {"khong", "chua", "huy", "thoi"}.intersection(tokens):
-        return False
-    if has_additional_driver_request(normalized):
-        return False
-    return _confirmation_core_span(normalized) is not None
-
-
-def is_booking_abandonment_request(value: str) -> bool:
-    """Recognize an explicit request to stop an unfinished booking draft."""
-
-    normalized = _normalize_confirmation(value)
-    return any(
-        phrase in normalized
-        for phrase in (
-            "khong dat nua",
-            "thoi khong dat",
-            "dung dat nua",
-            "bo dat xe",
-            "huy yeu cau dat xe",
-            "khong muon dat xe nua",
-        )
-    )
 
 
 def requires_location_clarification(
@@ -174,522 +164,6 @@ def requires_location_clarification(
         for candidate in (candidates or [])
     )
     return is_low_confidence and not has_trusted_candidate
-
-
-def can_auto_select_place(candidates: list[object]) -> bool:
-    """Auto-select only one deterministic exact/alias gazetteer result.
-
-    Fuzzy results and landmarks with multiple pickup points remain explicit
-    clarification turns because a location is a booking-critical entity.
-    """
-
-    return len(candidates) == 1 and getattr(candidates[0], "provider", None) in {
-        "local_gazetteer",
-        "local_landmark_mock_exact",
-    }
-
-
-_SPOKEN_FILLER_PATTERN = re.compile(
-    r"\b(?:ờ+|ơ+|ừm+|ừ+|ậm+|ưm+|hừm+|mmm+|à+)\b[,\s]*",
-    re.IGNORECASE,
-)
-_BARGE_IN_PREFIX_PATTERN = re.compile(
-    r"^(?:(?:ờ+|ơ+|ừm+|ừ+|ậm+|ưm+|hừm+|mmm+|à+|"
-    r"khoan(?:\s+đã)?|đợi(?:\s+đã)?|chờ(?:\s+(?:đã|chút))?)[\s,.!?;:-]*)+",
-    re.IGNORECASE,
-)
-_ASR_CUTOFF_FRAGMENT_PATTERN = re.compile(
-    r"(?<!\S)[^\s,.!?;:]{1,8}-+(?=[\s,.!?;:]|$)",
-    re.IGNORECASE,
-)
-_MAX_ROUTE_TRANSCRIPT_CHARS = 2_000
-_ROUTE_START_MARKERS = (" đi từ ", " đi từ, ", " từ ", " từ, ")
-_ROUTE_DESTINATION_MARKERS = (" tới ", " đến ")
-_ROUTE_END_MARKERS = (
-    " bằng xe ",
-    " bằng ô tô ",
-    " với xe ",
-    " với ô tô ",
-    ".",
-    "!",
-    "?",
-    ";",
-)
-
-
-def _first_marker(
-    value: str,
-    markers: tuple[str, ...],
-    *,
-    start: int = 0,
-) -> tuple[int, str] | None:
-    """Find the earliest fixed marker in linear bounded text."""
-
-    found = ((position, marker) for marker in markers if (position := value.find(marker, start)) >= 0)
-    return min(found, key=lambda match: (match[0], -len(match[1])), default=None)
-
-
-def extract_complete_route(value: str) -> tuple[str, str] | None:
-    """Extract a bounded Vietnamese route without backtracking regex captures."""
-
-    bounded = value[:_MAX_ROUTE_TRANSCRIPT_CHARS]
-    compact = " ".join(_SPOKEN_FILLER_PATTERN.sub(" ", bounded).split())
-    padded = f" {compact} "
-    folded = padded.casefold()
-
-    route_start = _first_marker(folded, _ROUTE_START_MARKERS)
-    if route_start is None:
-        return None
-    pickup_start = route_start[0] + len(route_start[1])
-    destination_marker = _first_marker(
-        folded,
-        _ROUTE_DESTINATION_MARKERS,
-        start=pickup_start,
-    )
-    if destination_marker is None:
-        return None
-
-    destination_start = destination_marker[0] + len(destination_marker[1])
-    route_end = _first_marker(folded, _ROUTE_END_MARKERS, start=destination_start)
-    destination_end = route_end[0] if route_end is not None else len(padded) - 1
-    pickup = padded[pickup_start : destination_marker[0]].strip(" ,")[:200]
-    destination = padded[destination_start:destination_end].strip(" ,")[:200]
-    if not pickup or not destination:
-        return None
-
-    # Validate extracted queries to prevent invalid single-word or filler words
-    if not is_valid_place_query(pickup) or not is_valid_place_query(destination):
-        return None
-
-    return pickup, destination
-
-
-_LABELED_PLACE_FIELD = (
-    r"(?:điểm\s+đón|điểm\s+đi|nơi\s+đón|"
-    r"điểm\s+đến|nơi\s+đến|đích\s+đến)"
-)
-_LABELED_PLACE_PATTERN = re.compile(
-    rf"\b(?P<label>{_LABELED_PLACE_FIELD})\s*(?:(?:là|ở|tại)\s+)?"
-    rf"(?P<value>[^.!?;]{{1,240}}?)(?=(?:\s*,\s*)?{_LABELED_PLACE_FIELD}\b|[.!?;]|$)",
-    re.IGNORECASE,
-)
-_LABELED_PLACE_VALUE_PREFIXES = (
-    ("phải", "là"),
-    ("sẽ", "là"),
-    ("là",),
-    ("ở",),
-    ("tại",),
-    ("thành",),
-    ("sang",),
-)
-_INVALID_LABELED_PLACE_VALUES = frozenset(
-    {
-        "la",
-        "nhung",
-        "phai",
-        "phai la",
-        "diem don",
-        "diem den",
-    }
-)
-
-
-def _clean_labeled_place_value(value: str) -> str:
-    """Keep only a meaningful labelled place, never discourse/linker tokens."""
-
-    raw_tokens = value.strip(" ,:").split()
-    folded_tokens = tuple(_normalize_confirmation(token) for token in raw_tokens)
-    for prefix in _LABELED_PLACE_VALUE_PREFIXES:
-        normalized_prefix = tuple(_normalize_confirmation(token) for token in prefix)
-        if _tokens_start_with(folded_tokens, 0, normalized_prefix):
-            raw_tokens = raw_tokens[len(prefix) :]
-            break
-    place = _trim_trailing_non_entity_clause(" ".join(raw_tokens))
-    normalized = _normalize_confirmation(place)
-    if not normalized or normalized in _INVALID_LABELED_PLACE_VALUES:
-        return ""
-
-    # Use shared validator to reject filler words and invalid single-word queries
-    if not is_valid_place_query(place):
-        return ""
-
-    return place[:200]
-
-
-def extract_labeled_booking_places(value: str) -> dict[BookingTarget, str]:
-    """Extract every explicitly labelled pickup/destination in one user turn."""
-
-    places: dict[BookingTarget, str] = {}
-    compact = " ".join(unicodedata.normalize("NFC", value[:1_000]).split())
-    for match in _LABELED_PLACE_PATTERN.finditer(compact):
-        label = " ".join(match.group("label").casefold().split())
-        target: BookingTarget = "pickup" if label in {"điểm đón", "điểm đi", "nơi đón"} else "destination"
-        place = _clean_labeled_place_value(match.group("value"))
-        if place:
-            places[target] = place
-    return places
-
-
-def extract_vehicle_type(value: str) -> VehicleType | None:
-    """Map one explicit supported Vietnamese vehicle phrase without an LLM."""
-
-    normalized = _normalize_confirmation(value)
-    if re.search(r"\bxe may\b", normalized):
-        return "MOTORBIKE"
-    if re.search(r"\b(?:bon|4) cho\b", normalized):
-        return "CAR_4"
-    if re.search(r"\b(?:bay|7) cho\b", normalized):
-        return "CAR_7"
-    if re.search(r"\b(?:xe )?(?:cao cap|luxury)\b", normalized):
-        return "LUXURY"
-    return None
-
-
-_CHANGE_CUE = r"(?:đổi|sửa|thay\s+đổi|thay|chuyển|cập\s+nhật)"
-_CHANGE_FIELD = (
-    r"(?P<field>điểm\s+đón|điểm\s+đi|nơi\s+đón|"
-    r"điểm\s+đến|nơi\s+đến|đích\s+đến|loại\s+xe)"
-)
-_CHANGE_PATTERNS = (
-    re.compile(
-        rf"\b{_CHANGE_CUE}\s+(?:(?:cho|giúp)\s+(?:tôi|mình)\s+)?"
-        rf"{_CHANGE_FIELD}(?=\s|[:,]|$)",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        rf"\b{_CHANGE_FIELD}\s+{_CHANGE_CUE}(?=\s|[:,]|$)",
-        re.IGNORECASE,
-    ),
-)
-_CHANGE_LINKS = ("là", "thành", "sang", "qua")
-
-
-def _normalize_change_field(value: str) -> str:
-    """Canonicalize a captured field across Unicode case and whitespace variants."""
-
-    normalized = unicodedata.normalize("NFC", value).casefold()
-    return " ".join(normalized.split())
-
-
-def _clean_booking_change_transcript(value: str) -> str:
-    """Remove bounded interruption noise without changing meaningful words."""
-
-    compact = " ".join(unicodedata.normalize("NFC", value).split())[:1_000]
-    compact = _BARGE_IN_PREFIX_PATTERN.sub("", compact, count=1)
-    compact = _ASR_CUTOFF_FRAGMENT_PATTERN.sub(" ", compact)
-    compact = _SPOKEN_FILLER_PATTERN.sub(" ", compact)
-    return " ".join(compact.split())
-
-
-_TRAILING_CONNECTOR_TOKEN_SEQUENCES = (
-    ("và", "sau", "đó"),
-    ("sau", "đó"),
-    ("và", "rồi"),
-    ("rồi",),
-    ("và",),
-)
-_TRAILING_ACTION_TOKEN_PREFIXES = (
-    ("gọi", "cho", "tôi"),
-    ("gọi", "giúp", "tôi"),
-    ("gọi", "lại", "cho", "tôi"),
-    ("nhắn", "cho", "tôi"),
-    ("nhắn", "giúp", "tôi"),
-    ("nhắn", "biển", "số"),
-    ("báo", "cho", "tôi"),
-    ("báo", "lại", "cho", "tôi"),
-    ("liên", "hệ", "với", "tôi"),
-    ("đặt", "xe"),
-    ("đặt", "chuyến"),
-    ("xác", "nhận", "chuyến"),
-    ("xác", "nhận", "giúp", "tôi"),
-    ("tính", "giá"),
-    ("ước", "tính", "giá"),
-    ("cho", "tôi", "biết"),
-    ("giúp", "tôi"),
-    ("giúp", "mình"),
-    ("nói", "lại"),
-    ("đọc", "lại"),
-)
-_TRAILING_POLITE_SUFFIX_TOKEN_SEQUENCES = (
-    ("được", "không"),
-    ("giúp", "tôi"),
-    ("giúp", "mình"),
-    ("nhé",),
-    ("nha",),
-    ("ạ",),
-)
-_TRAILING_REMARK_TOKEN_PREFIXES = (
-    ("nhưng",),
-    ("tuy", "nhiên"),
-    ("tiện", "thể"),
-    ("ngoài", "ra"),
-    ("tôi", "muốn"),
-    ("tôi", "cần"),
-    ("tôi", "đang"),
-    ("mình", "muốn"),
-    ("mình", "cần"),
-    ("bạn", "hãy"),
-    ("bạn", "gọi"),
-    ("trời", "đang"),
-    ("trời", "mưa"),
-)
-_MAX_CHANGE_ENTITY_CHARS = 200
-_MAX_CHANGE_ENTITY_TOKENS = 24
-
-
-def _tokens_start_with(
-    tokens: tuple[str, ...],
-    start: int,
-    prefix: tuple[str, ...],
-) -> bool:
-    return tokens[start : start + len(prefix)] == prefix
-
-
-def _tokens_start_with_any(
-    tokens: tuple[str, ...],
-    start: int,
-    prefixes: tuple[tuple[str, ...], ...],
-) -> bool:
-    return any(_tokens_start_with(tokens, start, prefix) for prefix in prefixes)
-
-
-def _consume_change_link(value: str) -> str:
-    """Consume one standalone linker without treating an address prefix as a linker."""
-
-    remainder = value.lstrip(" ,:")
-    folded = unicodedata.normalize("NFC", remainder).casefold()
-    for link in _CHANGE_LINKS:
-        if folded == link:
-            return ""
-        if folded.startswith(f"{link} "):
-            return remainder[len(link) :].lstrip(" ,:")
-    return remainder
-
-
-def _trim_trailing_non_entity_clause(value: str) -> str:
-    """Extract one bounded entity span with a single token scan."""
-
-    entity = " ".join(unicodedata.normalize("NFC", value).split()).strip(" ,.!?;:")
-    sentence_end = next(
-        (index for index, character in enumerate(entity) if character in ".!?;"),
-        len(entity),
-    )
-    raw_tokens = entity[:sentence_end].rstrip(" ,").split()
-    folded_tokens = tuple(token.casefold().strip(" ,:") for token in raw_tokens)
-    cut_at = len(raw_tokens)
-
-    for index in range(len(folded_tokens)):
-        if index > 0 and _tokens_start_with_any(
-            folded_tokens,
-            index,
-            _TRAILING_REMARK_TOKEN_PREFIXES,
-        ):
-            cut_at = index
-            break
-        if raw_tokens[index].endswith(",") and _tokens_start_with_any(
-            folded_tokens,
-            index + 1,
-            _TRAILING_ACTION_TOKEN_PREFIXES,
-        ):
-            cut_at = index + 1
-            break
-        connector_length = next(
-            (
-                len(connector)
-                for connector in _TRAILING_CONNECTOR_TOKEN_SEQUENCES
-                if _tokens_start_with(folded_tokens, index, connector)
-            ),
-            None,
-        )
-        if connector_length is not None and _tokens_start_with_any(
-            folded_tokens,
-            index + connector_length,
-            _TRAILING_ACTION_TOKEN_PREFIXES,
-        ):
-            cut_at = index
-            break
-
-    raw_tokens = raw_tokens[:cut_at]
-    folded_tokens = folded_tokens[:cut_at]
-    while folded_tokens:
-        suffix_length = next(
-            (
-                len(suffix)
-                for suffix in _TRAILING_POLITE_SUFFIX_TOKEN_SEQUENCES
-                if len(folded_tokens) >= len(suffix) and folded_tokens[-len(suffix) :] == suffix
-            ),
-            None,
-        )
-        if suffix_length is None:
-            break
-        raw_tokens = raw_tokens[:-suffix_length]
-        folded_tokens = folded_tokens[:-suffix_length]
-
-    entity = " ".join(raw_tokens).strip(" ,")
-    if len(entity) > _MAX_CHANGE_ENTITY_CHARS or len(raw_tokens) > _MAX_CHANGE_ENTITY_TOKENS:
-        return ""
-    return entity
-
-
-_CHANGE_FIELD_TARGETS: dict[str, BookingField] = {
-    "điểm đón": "pickup",
-    "điểm đi": "pickup",
-    "nơi đón": "pickup",
-    "điểm đến": "destination",
-    "nơi đến": "destination",
-    "đích đến": "destination",
-    "loại xe": "vehicle_type",
-}
-
-
-def extract_explicit_booking_change(value: str) -> tuple[BookingField, str] | None:
-    """Extract one explicit slot replacement without correcting the ASR text."""
-
-    compact = _clean_booking_change_transcript(value)
-    for pattern in _CHANGE_PATTERNS:
-        match = pattern.search(compact)
-        if match is None:
-            continue
-        field = _CHANGE_FIELD_TARGETS.get(_normalize_change_field(match.group("field")))
-        if field is None:
-            continue
-        replacement = _trim_trailing_non_entity_clause(_consume_change_link(compact[match.end() :]))
-        if not replacement:
-            return None
-
-        # Validate place queries to prevent invalid single-word or filler words
-        if field in ("pickup", "destination"):
-            if not is_valid_place_query(replacement):
-                return None
-
-        return field, replacement
-    return None
-
-
-_CONTRAST_NEGATION_TOKENS = ("khong", "phai")
-_CONTRAST_REPLACEMENT_TOKENS = ("ma", "la")
-_CONTEXT_CHANGE_CUE_TOKEN_SEQUENCES = (
-    ("doi",),
-    ("sua",),
-    ("chuyen",),
-    ("thay",),
-    ("cap", "nhat"),
-)
-_CONTEXT_CHANGE_LINK_TOKEN_SEQUENCES = (
-    ("thanh",),
-    ("sang",),
-    ("qua",),
-)
-
-
-def _find_token_sequence(
-    tokens: tuple[str, ...],
-    sequences: tuple[tuple[str, ...], ...],
-    *,
-    start: int = 0,
-) -> tuple[int, tuple[str, ...]] | None:
-    return next(
-        (
-            (index, sequence)
-            for index in range(start, len(tokens))
-            for sequence in sequences
-            if _tokens_start_with(tokens, index, sequence)
-        ),
-        None,
-    )
-
-
-def _current_booking_surface_field(
-    draft: BookingDraft,
-    value: str,
-) -> BookingField | None:
-    """Resolve one old value against current slots without guessing from candidates."""
-
-    normalized = _normalize_confirmation(value)
-    if not normalized:
-        return None
-    surfaces: dict[BookingField, tuple[str | None, ...]] = {
-        "pickup": (
-            draft.pickup_query,
-            draft.pickup.display_name if draft.pickup is not None else None,
-            draft.pickup.address if draft.pickup is not None else None,
-        ),
-        "destination": (
-            draft.destination_query,
-            draft.destination.display_name if draft.destination is not None else None,
-            draft.destination.address if draft.destination is not None else None,
-        ),
-        "vehicle_type": (
-            draft.vehicle_query,
-            vehicle_spoken_label(draft.vehicle_type),
-        ),
-    }
-    matches = {
-        field
-        for field, values in surfaces.items()
-        if any(surface and _normalize_confirmation(surface) == normalized for surface in values)
-    }
-    return next(iter(matches)) if len(matches) == 1 else None
-
-
-def extract_contextual_booking_change(
-    draft: BookingDraft,
-    value: str,
-) -> tuple[BookingField, str, str] | None:
-    """Ground contrastive or ``CUE OLD LINK NEW`` speech to one current slot."""
-
-    compact = _clean_booking_change_transcript(value)
-    raw_tokens = tuple(cleaned for token in compact.split() if (cleaned := token.strip(" ,.!?;:")))
-    folded_tokens = tuple(_normalize_confirmation(token) for token in raw_tokens)
-    previous_value = ""
-    replacement = ""
-
-    contrast_link = _find_token_sequence(
-        folded_tokens,
-        (_CONTRAST_REPLACEMENT_TOKENS,),
-    )
-    if contrast_link is not None:
-        replacement_marker, replacement_sequence = contrast_link
-        negation_markers = [
-            index
-            for index in range(replacement_marker)
-            if _tokens_start_with(folded_tokens, index, _CONTRAST_NEGATION_TOKENS)
-        ]
-        if negation_markers:
-            negation_marker = negation_markers[-1]
-            previous_value = " ".join(
-                raw_tokens[negation_marker + len(_CONTRAST_NEGATION_TOKENS) : replacement_marker]
-            ).strip()
-            replacement = _trim_trailing_non_entity_clause(
-                " ".join(raw_tokens[replacement_marker + len(replacement_sequence) :])
-            )
-
-    if not previous_value or not replacement:
-        change_link = _find_token_sequence(
-            folded_tokens,
-            _CONTEXT_CHANGE_LINK_TOKEN_SEQUENCES,
-        )
-        if change_link is None:
-            return None
-        linker_marker, linker_sequence = change_link
-        cue_markers = [
-            (index, sequence)
-            for index in range(linker_marker)
-            for sequence in _CONTEXT_CHANGE_CUE_TOKEN_SEQUENCES
-            if _tokens_start_with(folded_tokens, index, sequence)
-        ]
-        if not cue_markers:
-            return None
-        cue_marker, cue_sequence = cue_markers[-1]
-        previous_value = " ".join(raw_tokens[cue_marker + len(cue_sequence) : linker_marker]).strip()
-        replacement = _trim_trailing_non_entity_clause(" ".join(raw_tokens[linker_marker + len(linker_sequence) :]))
-
-    if not previous_value or not replacement:
-        return None
-    field = _current_booking_surface_field(draft, previous_value)
-    if field in {"pickup", "destination"} and not is_valid_place_query(replacement):
-        return None
-    return (field, replacement, previous_value) if field is not None else None
 
 
 def seed_complete_booking_turn(
@@ -717,297 +191,6 @@ def seed_complete_booking_turn(
             draft.select_place(target, candidates[0].place_id)
         changed = True
     return changed
-
-
-_CANDIDATE_NUMBER_TOKENS: dict[str, int] = {
-    "1": 0,
-    "mot": 0,
-    "nhat": 0,
-    "2": 1,
-    "hai": 1,
-    "3": 2,
-    "ba": 2,
-    "4": 3,
-    "bon": 3,
-    "tu": 3,
-    "5": 4,
-    "nam": 4,
-}
-_SHORT_CANDIDATE_SELECTION = re.compile(
-    r"^(?:(?:toi|minh)\s+)?(?:(?:chon|lay)\s+)?(?:(?:phuong\s+an|lua\s+chon)\s+)?"
-    r"(?:(?:so|thu)\s+)?(1|2|3|4|5|mot|hai|ba|bon|tu|nam|nhat)$"
-)
-_LEADING_CANDIDATE_SELECTION = re.compile(
-    r"^(?:(?:toi|minh)\s+)?(?:(?:chon|lay)\s+)?(?:(?:phuong\s+an|lua\s+chon)\s+)?"
-    r"(?:(?:so|thu)\s+)?(?P<ordinal>1|2|3|4|5|mot|hai|ba|bon|tu|nam|nhat)\b"
-)
-
-_ORDINAL_MENTION_PATTERN = re.compile(r"\b(?:(?:so|thu)\s+)?(?P<ordinal>1|2|3|4|5|mot|hai|ba|bon|tu|nam|nhat)\b")
-_RESELECTION_CUE_PATTERN = re.compile(r"\b(?:nham|chon lai|doi lai)\b")
-_RESELECTION_CONFIRMATIONS = frozenset({"dung", "dung roi", "vang", "chinh xac", "xac nhan"})
-OrdinalReselectionAction = Literal["select", "confirm", "reopen"]
-_ORDINAL_RESELECTION_WINDOW_SECONDS = 20.0
-
-
-def _candidate_for_ordinal(
-    draft: BookingDraft,
-    target: BookingTarget,
-    ordinal: str,
-) -> PlaceCandidate | None:
-    index = _CANDIDATE_NUMBER_TOKENS.get(ordinal)
-    candidates = draft.pickup_candidates if target == "pickup" else draft.destination_candidates
-    return candidates[index] if index is not None and index < len(candidates) else None
-
-
-def grounded_candidate_reselection(
-    draft: BookingDraft,
-    user_text: str,
-) -> tuple[OrdinalReselectionAction, BookingTarget, PlaceCandidate | None] | None:
-    """Resolve immediate ordinal corrections without letting the LLM guess the slot."""
-
-    normalized = _normalize_confirmation(user_text)
-    mentions = list(_ORDINAL_MENTION_PATTERN.finditer(normalized))
-    cues = list(_RESELECTION_CUE_PATTERN.finditer(normalized))
-    next_field = draft.next_required_field()
-    active_target: BookingTarget | None = None
-    if next_field == "pickup" and draft.pickup_candidates:
-        active_target = "pickup"
-    elif next_field == "destination" and draft.destination_candidates:
-        active_target = "destination"
-    selection_age = (
-        time.time() - draft.last_selected_candidate_at if draft.last_selected_candidate_at is not None else None
-    )
-    last_selection_is_recent = selection_age is not None and 0 <= selection_age <= _ORDINAL_RESELECTION_WINDOW_SECONDS
-    recent_target = draft.last_selected_candidate_target if last_selection_is_recent else None
-    if cues:
-        mentions_before_cue = any(mention.end() <= cues[0].start() for mention in mentions)
-        preferred_target = active_target if mentions_before_cue else recent_target
-        target = draft.pending_reselection_target or preferred_target or active_target or recent_target
-    else:
-        target = draft.pending_reselection_target or active_target or recent_target
-    if target is None:
-        return None
-
-    if cues:
-        last_cue_end = cues[-1].end()
-        corrected_mentions = [mention for mention in mentions if mention.start() >= last_cue_end]
-        if not corrected_mentions:
-            return "reopen", target, None
-        candidate = _candidate_for_ordinal(
-            draft,
-            target,
-            corrected_mentions[-1].group("ordinal"),
-        )
-        return ("select", target, candidate) if candidate is not None else None
-
-    if not mentions:
-        return None
-    last_ordinal = mentions[-1].group("ordinal")
-    candidate = _candidate_for_ordinal(draft, target, last_ordinal)
-    if candidate is None:
-        return None
-    repeated_last = sum(mention.group("ordinal") == last_ordinal for mention in mentions) >= 2
-    pending_same_candidate = (
-        draft.pending_reselection_target == target and draft.pending_reselection_place_id == candidate.place_id
-    )
-    if repeated_last or pending_same_candidate:
-        return "select", target, candidate
-    if active_target is None or len(mentions) > 1:
-        return "confirm", target, candidate
-    return None
-
-
-def is_candidate_reselection_confirmation(draft: BookingDraft, user_text: str) -> bool:
-    """Confirm only a staged candidate change, never the booking itself."""
-
-    return (
-        draft.pending_reselection_target is not None
-        and draft.pending_reselection_place_id is not None
-        and _normalize_confirmation(user_text) in _RESELECTION_CONFIRMATIONS
-    )
-
-
-def grounded_ordinal_selection(
-    draft: BookingDraft,
-    user_text: str,
-) -> tuple[BookingTarget, PlaceCandidate] | None:
-    """Resolve a short ordinal only against the active server-owned candidate list."""
-
-    normalized = _normalize_confirmation(user_text)
-    match = _SHORT_CANDIDATE_SELECTION.fullmatch(normalized)
-    # Recompute from slot state so persisted/stale pointers can never make a
-    # destination ordinal skip an unresolved pickup.
-    next_field = draft.next_required_field()
-    target: BookingTarget | None = next_field if next_field in {"pickup", "destination"} else None
-    if match is None or target is None:
-        return None
-    candidates = draft.pickup_candidates if target == "pickup" else draft.destination_candidates
-    index = _CANDIDATE_NUMBER_TOKENS[match.group(1)]
-    if index >= len(candidates):
-        return None
-    return target, candidates[index]
-
-
-def grounded_ordinal_selection_in_labeled_turn(
-    draft: BookingDraft,
-    user_text: str,
-    labelled_places: dict[BookingTarget, str],
-) -> tuple[BookingTarget, PlaceCandidate] | None:
-    """Resolve a leading ordinal before applying other explicitly labelled slots.
-
-    This supports one self-correcting turn such as ``chọn số 1 là điểm đón,
-    nhưng điểm đến phải là Hồ Gươm`` without allowing arbitrary long speech to
-    take ownership of the active candidate list.
-    """
-
-    if not labelled_places:
-        return None
-    match = _LEADING_CANDIDATE_SELECTION.match(_normalize_confirmation(user_text))
-    next_field = draft.next_required_field()
-    target: BookingTarget | None = next_field if next_field in {"pickup", "destination"} else None
-    if match is None or target is None:
-        return None
-    candidate = _candidate_for_ordinal(draft, target, match.group("ordinal"))
-    return (target, candidate) if candidate is not None else None
-
-
-def _candidate_surfaces(draft: BookingDraft, target: BookingTarget, candidate: PlaceCandidate) -> set[str]:
-    query = draft.pickup_query if target == "pickup" else draft.destination_query
-    normalized_query = _normalize_confirmation(query or "")
-    normalized_name = _normalize_confirmation(candidate.display_name)
-    surfaces = {normalized_name, _normalize_confirmation(candidate.address)}
-    if normalized_query and normalized_name.endswith(normalized_query):
-        short_name = normalized_name[: -len(normalized_query)].strip()
-        if short_name:
-            surfaces.add(short_name)
-    return {surface for surface in surfaces if len(surface) >= 3}
-
-
-def _surface_is_negated(normalized_text: str, surface: str) -> bool:
-    return bool(re.search(rf"\bkhong\s+(?:phai\s+)?(?:la\s+)?{re.escape(surface)}\b", normalized_text))
-
-
-def grounded_named_place_selection(
-    draft: BookingDraft,
-    user_text: str,
-) -> tuple[BookingTarget, PlaceCandidate] | None:
-    """Match exactly one saved candidate name while respecting explicit negation."""
-
-    normalized = _normalize_confirmation(user_text)
-    matches: dict[tuple[BookingTarget, str], PlaceCandidate] = {}
-    for target, candidates in (
-        ("pickup", draft.pickup_candidates),
-        ("destination", draft.destination_candidates),
-    ):
-        current = draft.pickup if target == "pickup" else draft.destination
-        for candidate in candidates:
-            surfaces = _candidate_surfaces(draft, target, candidate)
-            if not any(surface in normalized and not _surface_is_negated(normalized, surface) for surface in surfaces):
-                continue
-            if current is not None and current.place_id == candidate.place_id and "chon" not in normalized:
-                continue
-            matches[(target, candidate.place_id)] = candidate
-    if len(matches) != 1:
-        return None
-    (target, _), candidate = next(iter(matches.items()))
-    return target, candidate
-
-
-_VEHICLE_SURFACES: dict[VehicleType, tuple[str, ...]] = {
-    "MOTORBIKE": ("xe may",),
-    "CAR_4": ("xe 4 cho", "xe bon cho", "o to 4 cho", "o to bon cho"),
-    "CAR_7": ("xe 7 cho", "xe bay cho", "o to 7 cho", "o to bay cho"),
-    "LUXURY": ("xe cao cap", "xe sang"),
-}
-
-
-def grounded_vehicle_selection(draft: BookingDraft, user_text: str) -> VehicleType | None:
-    """Resolve one explicit supported vehicle, including numbered vehicle choices."""
-
-    normalized = _normalize_confirmation(user_text)
-    ordinal = _SHORT_CANDIDATE_SELECTION.fullmatch(normalized)
-    if ordinal is not None and draft.next_required_field() == "vehicle_type":
-        index = _CANDIDATE_NUMBER_TOKENS.get(ordinal.group(1))
-        if index is None or not 0 <= index < len(VEHICLE_TYPE_ORDER):
-            return None
-        return VEHICLE_TYPE_ORDER[index]
-
-    matches = {
-        vehicle_type
-        for vehicle_type, surfaces in _VEHICLE_SURFACES.items()
-        if any(surface in normalized and not _surface_is_negated(normalized, surface) for surface in surfaces)
-    }
-    if len(matches) != 1:
-        return None
-    selected = next(iter(matches))
-    if draft.vehicle_type is not None and draft.vehicle_type == selected:
-        return None
-    return selected
-
-
-def has_booking_change_intent(draft: BookingDraft, value: str) -> bool:
-    """Detect a slot correction before the turn can be treated as confirmation."""
-
-    return (
-        extract_explicit_booking_change(value) is not None
-        or extract_contextual_booking_change(draft, value) is not None
-        or bool(extract_labeled_booking_places(value))
-        or grounded_vehicle_selection(draft, value) is not None
-    )
-
-
-def _target_label(target: BookingTarget) -> str:
-    return "điểm đón" if target == "pickup" else "điểm đến"
-
-
-def _candidate_clarification_prompt(draft: BookingDraft, target: BookingTarget) -> str | None:
-    candidates = draft.pickup_candidates if target == "pickup" else draft.destination_candidates
-    selected = draft.pickup if target == "pickup" else draft.destination
-    query = draft.pickup_query if target == "pickup" else draft.destination_query
-    if selected is not None or not candidates or not query:
-        return None
-    return (
-        f"Đã tìm thấy {len(candidates)} địa điểm liên quan đến {query} cho {_target_label(target)} "
-        "trong dữ liệu. Vui lòng chọn theo số thứ tự được liệt kê bên dưới."
-    )
-
-
-def _next_required_prompt(draft: BookingDraft) -> str | None:
-    # This is the single workflow router. Never prioritize the field that was
-    # merely changed most recently over pickup -> destination -> vehicle.
-    target = draft.next_required_field()
-    if target in {"pickup", "destination"}:
-        clarification = _candidate_clarification_prompt(draft, target)
-        if clarification is not None:
-            return clarification
-        return f"Vui lòng cho biết {_target_label(target)}. Nếu muốn đổi, bạn có thể nói lại."
-    if target == "vehicle_type":
-        return "Vui lòng chọn loại xe theo số thứ tự được liệt kê bên dưới. Nếu muốn đổi, bạn có thể nói lại."
-    return None
-
-
-def _selection_followup(draft: BookingDraft, target: BookingTarget, selected: PlaceCandidate) -> str | None:
-    prefix = f"Đã chọn {_target_label(target)} là {selected.display_name}."
-    return _acknowledgement_followup(draft, prefix)
-
-
-def _acknowledgement_followup(draft: BookingDraft, acknowledgement: str) -> str | None:
-    prompt = _next_required_prompt(draft)
-    return f"{acknowledgement} {prompt}" if prompt is not None else None
-
-
-def _vehicle_followup(draft: BookingDraft, vehicle_type: VehicleType) -> str | None:
-    prefix = f"Đã chọn loại xe là {vehicle_spoken_label(vehicle_type)}."
-    return _acknowledgement_followup(draft, prefix)
-
-
-def _booking_confirmation_prompt(draft: BookingDraft) -> str:
-    return (
-        f"Đã ghi nhận chuyến xe của bạn đi từ {draft.pickup.display_name}, "
-        f"đến {draft.destination.display_name}, {vehicle_spoken_label(draft.vehicle_type)}. "
-        f'Hãy kiểm tra lại thông tin và xác nhận đặt xe bằng câu "{_REQUIRED_BOOKING_CONFIRMATION_PHRASE}", '
-        "nếu cần sửa đổi thông tin gì thì hãy báo tôi nhé!"
-    )
 
 
 _PERSISTENCE_UNAVAILABLE_SPOKEN = (
@@ -2066,3 +1249,95 @@ class BookingTask(AgentTask[BookingOutcome]):
         if not self.done():
             self.complete(outcome)
         return None
+
+
+__all__ = [
+    "BookingChangeToken",
+    "BookingOutcome",
+    "BookingTask",
+    "HandoffHandler",
+    "OrdinalReselectionAction",
+    "_ADDITIONAL_REQUEST_MARKERS",
+    "_ALLOWED_CONFIRMATION_PREFIX_TOKENS",
+    "_ALLOWED_CONFIRMATION_SUFFIX_TOKENS",
+    "_ASR_CUTOFF_FRAGMENT_PATTERN",
+    "_BARGE_IN_PREFIX_PATTERN",
+    "_CANDIDATE_NUMBER_TOKENS",
+    "_CHANGE_CUE",
+    "_CHANGE_FIELD",
+    "_CHANGE_FIELD_TARGETS",
+    "_CHANGE_LINKS",
+    "_CHANGE_PATTERNS",
+    "_CONFIRMATION_CORE_PHRASES",
+    "_CONTEXT_CHANGE_CUE_TOKEN_SEQUENCES",
+    "_CONTEXT_CHANGE_LINK_TOKEN_SEQUENCES",
+    "_CONTRAST_NEGATION_TOKENS",
+    "_CONTRAST_REPLACEMENT_TOKENS",
+    "_INVALID_LABELED_PLACE_VALUES",
+    "_LABELED_PLACE_FIELD",
+    "_LABELED_PLACE_PATTERN",
+    "_LABELED_PLACE_VALUE_PREFIXES",
+    "_LEADING_CANDIDATE_SELECTION",
+    "_LOW_CONFIDENCE_TRUSTED_PLACE_PROVIDERS",
+    "_MAX_CHANGE_ENTITY_CHARS",
+    "_MAX_CHANGE_ENTITY_TOKENS",
+    "_MAX_ROUTE_TRANSCRIPT_CHARS",
+    "_MIN_BOOKING_CONFIRMATION_WORDS",
+    "_ORDINAL_MENTION_PATTERN",
+    "_ORDINAL_RESELECTION_WINDOW_SECONDS",
+    "_PERSISTENCE_UNAVAILABLE_SPOKEN",
+    "_REQUIRED_BOOKING_CONFIRMATION_PHRASE",
+    "_RESELECTION_CONFIRMATIONS",
+    "_RESELECTION_CUE_PATTERN",
+    "_ROUTE_DESTINATION_MARKERS",
+    "_ROUTE_END_MARKERS",
+    "_ROUTE_START_MARKERS",
+    "_SHORT_CANDIDATE_SELECTION",
+    "_SPOKEN_FILLER_PATTERN",
+    "_TRAILING_ACTION_TOKEN_PREFIXES",
+    "_TRAILING_CONNECTOR_TOKEN_SEQUENCES",
+    "_TRAILING_POLITE_SUFFIX_TOKEN_SEQUENCES",
+    "_TRAILING_REMARK_TOKEN_PREFIXES",
+    "_VEHICLE_SURFACES",
+    "_acknowledgement_followup",
+    "_booking_confirmation_prompt",
+    "_candidate_clarification_prompt",
+    "_candidate_for_ordinal",
+    "_candidate_surfaces",
+    "_clean_booking_change_transcript",
+    "_clean_labeled_place_value",
+    "_confirmation_core_span",
+    "_consume_change_link",
+    "_current_booking_surface_field",
+    "_find_token_sequence",
+    "_first_marker",
+    "_next_required_prompt",
+    "_normalize_change_field",
+    "_normalize_confirmation",
+    "_selection_followup",
+    "_surface_is_negated",
+    "_target_label",
+    "_tokens_start_with",
+    "_tokens_start_with_any",
+    "_trim_trailing_non_entity_clause",
+    "_vehicle_followup",
+    "can_auto_select_place",
+    "extract_complete_route",
+    "extract_contextual_booking_change",
+    "extract_explicit_booking_change",
+    "extract_labeled_booking_places",
+    "extract_vehicle_type",
+    "grounded_candidate_reselection",
+    "grounded_named_place_selection",
+    "grounded_ordinal_selection",
+    "grounded_ordinal_selection_in_labeled_turn",
+    "grounded_vehicle_selection",
+    "has_additional_driver_request",
+    "has_booking_change_intent",
+    "is_booking_abandonment_request",
+    "is_candidate_reselection_confirmation",
+    "is_explicit_confirmation",
+    "logger",
+    "requires_location_clarification",
+    "seed_complete_booking_turn",
+]

@@ -3,7 +3,7 @@
 # Remove an entry when its file drops under budget; --strict fails on stale entries.
 # Plan: docs/REFACTOR_VIOLA_INTEGRATION_PLAN.md
 
-src/voice_agent/tasks/booking.py | NLU helpers + BookingTask in one module; split in Phase 1, shrinks to an adapter in Phase 2
+src/voice_agent/tasks/booking.py | BookingTask (~1.2k lines) remains after the NLU helpers moved to src/core; shrinks to an adapter in Phase 2
 src/frontend/src/features/livekit/LiveKitVoiceSession.tsx | session, transcript, data channel and UI in one component; split into hooks in Phase 1
 src/voice_agent/agent.py | prompt, hooks and ~10 tools in one class; tools move to voice_agent/tools in Phase 1
 src/backend/services/session_service.py | lazy-imports src.agents; slimmed in Phase 2.4
