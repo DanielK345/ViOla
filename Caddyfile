@@ -1,3 +1,0 @@
-staging.alosm.nairyuuu.site {
-    reverse_proxy frontend:80
-}
