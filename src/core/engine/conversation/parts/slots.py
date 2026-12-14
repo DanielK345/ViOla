@@ -10,6 +10,7 @@ from src.core.engine.conversation.contracts import (
     _AWAITING_SLOT,
 )
 from src.core.engine.conversation.extraction import Extraction
+from src.core.engine.conversation.flow import is_same_place
 from src.core.engine.domain import (
     AddressSlot,
     CallStatus,
@@ -145,8 +146,12 @@ class SlotsMixin:
             wanted.append((SlotKind.DESTINATION, whole))
         return wanted
 
-    async def _fill_slots(self, utterance: str, reading: Extraction) -> None:
+    async def _fill_slots(self, utterance: str, reading: Extraction) -> bool:
         """Resolve whatever addresses this turn named.
+
+        Returns True when it already asked the customer what to do next (a
+        pickup and destination that turned out to be one place), so the caller
+        must not ask a second question on top of it.
 
         Both lookups leave together. They used to run one after the other, and
         a measured call spent 6566 ms in the pair — the geocoder answers in
@@ -156,7 +161,7 @@ class SlotsMixin:
         """
         wanted = self._pending_lookups(utterance, reading)
         if not wanted:
-            return
+            return False
 
         # Published before the lookups so the screen shows what was heard while
         # the geocoder is still working.
@@ -170,7 +175,34 @@ class SlotsMixin:
             # A failed pickup hands the call over; the destination that came
             # with it is no longer ours to answer.
             if self._handed_off:
-                return
+                return False
+
+        return await self._reject_same_place([slot for slot, _ in wanted])
+
+    async def _reject_same_place(self, changed: list[SlotKind]) -> bool:
+        """Refuse a trip that starts and ends in the same place.
+
+        Runs once the turn's lookups are applied, so a swap ("đón ở B, đến A")
+        is judged on its result and not halfway. The slot the customer *just*
+        named is the one dropped — the other was already agreed — and when one
+        turn named both, the destination goes, because it was spoken last.
+        Returns True when it spoke, so the caller does not ask a second question.
+        """
+        pickup, destination = self._snapshot.pickup.selected, self._snapshot.destination.selected
+        if not is_same_place(pickup, destination) or not changed:
+            return False
+
+        redo = SlotKind.PICKUP if changed == [SlotKind.PICKUP] else SlotKind.DESTINATION
+        # A single-candidate lookup is the only way both can be "selected" here;
+        # a still-ambiguous slot has no selection to compare.
+        await self._set_slot(redo, AddressSlot())
+        await self._update(
+            status=CallStatus.COLLECTING_PICKUP if redo is SlotKind.PICKUP else CallStatus.COLLECTING_DESTINATION,
+            clarification_attempts=0,
+        )
+        spoken = (pickup or destination).display_address  # type: ignore[union-attr]
+        await self._say(prompts.same_place(spoken, redo="điểm đón" if redo is SlotKind.PICKUP else "điểm đến"))
+        return True
 
     async def choose_candidate(self, slot: SlotKind, candidate_id: str) -> bool:
         async with self._lock:
@@ -183,6 +215,8 @@ class SlotsMixin:
                 return False
             await self._set_slot(slot, current.model_copy(update={"selected": selected, "confirmed": False}))
             await self._append(TranscriptRole.CUSTOMER, prompts.chose_candidate(selected.display_address))
+            if await self._reject_same_place([slot]):
+                return True
             await self._prompt_next()
             return True
 

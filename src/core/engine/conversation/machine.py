@@ -370,6 +370,12 @@ class ConversationMachine(
             if await self._answer_confirmation(reading):
                 return True
 
+            # A car the menu does not carry is answered, not ignored: the old
+            # behaviour re-asked the same question and left the customer to
+            # guess that the car they named was refused.
+            if await self._reject_unsupported_vehicle(trimmed, reading, vehicles):
+                return True
+
             # Answer the question that was actually asked, before mining the
             # turn for anything else.
             if await self._answer_vehicle_question(reading):
@@ -396,8 +402,8 @@ class ConversationMachine(
                 await self._escalate(HandoffReason.UNSUPPORTED_REQUEST)
                 return True
 
-            await self._fill_slots(trimmed, reading)
-            if self._handed_off:
+            spoke = await self._fill_slots(trimmed, reading)
+            if self._handed_off or spoke:
                 return True
 
             if reading.vehicle_id and not self._snapshot.vehicle_id:

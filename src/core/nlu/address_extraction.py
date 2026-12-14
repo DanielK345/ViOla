@@ -119,6 +119,24 @@ _SPOKEN_FILLER = re.compile(r"(?:^|(?<=[\s,]))(?:ờ|ừm|ừ|ơ|ê|hmm|ờm)(?=
 _COMMA_AFTER_LEAD = re.compile(r"\b(từ|đến|tới|về)\s*,\s*", re.IGNORECASE)
 
 
+#: "xe điện", "4 seater", "xe 16 chỗ" — a request for a car, never a place. Without
+#: this, "tôi muốn đi xe điện" read as "đi" + a destination called "điện", and
+#: the geocoder was sent a word that is not an address. Anchored on the whole
+#: phrase so a street that merely contains "xe" ("Phố Xe Lửa") is untouched.
+_VEHICLE_REQUEST = re.compile(
+    r"^(?:(?:bằng|dùng|loại|đi bằng)\s+)?"
+    r"(?:(?:xe|ô tô|oto)\s+(?:\d+|bốn|bảy|năm|sáu|máy|ôm|điện|tải|khách|buýt|bus|limousine|cao cấp|sang|tiết kiệm)\b"
+    r"|taxi\b"
+    r"|\d+\s*(?:chỗ|seater|seats?)\b"
+    r"|(?:four|five|six|seven)[\s-]*seater\b)",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_vehicle_request(value: str) -> bool:
+    return _VEHICLE_REQUEST.match(value.strip()) is not None
+
+
 def _is_pointer(word: str) -> bool:
     return word.lower().strip(".,!?:;") in _LEAD_WORDS
 
@@ -132,7 +150,13 @@ def address_or_none(value: str) -> str | None:
     small known set, so a real address is never thrown away.
     """
     words = _trim_tail(value).split()
-    while words and _is_pointer(words[0]):
+    while words:
+        # Checked before each pointer is dropped: "xe điện" loses its "xe" as a
+        # pointer and would otherwise be left as an address called "điện".
+        if _looks_like_vehicle_request(" ".join(words)):
+            return None
+        if not _is_pointer(words[0]):
+            break
         words = words[1:]
     # The loop above has already dropped every leading pointer, so a phrase
     # made entirely of them arrives here empty.

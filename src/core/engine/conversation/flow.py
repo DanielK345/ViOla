@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from enum import StrEnum
@@ -62,6 +63,37 @@ def next_action(snapshot: CallSnapshot) -> NextAction:
     if snapshot.schedule is None and snapshot.intent is Intent.BOOK_RIDE:
         return NextAction(ActionKind.ASK_SCHEDULE)
     return NextAction(ActionKind.READY)
+
+
+#: Two geocoder results this close are the same doorstep. A taxi cannot pick up
+#: and drop off at the same spot, and "Hồ Gươm" resolves to slightly different
+#: points depending on which provider answered, so equality of ids is not enough.
+_SAME_PLACE_METERS = 40.0
+
+
+def _distance_meters(a: AddressCandidate, b: AddressCandidate) -> float:
+    radius = 6_371_000.0
+    d_lat = math.radians(b.lat - a.lat)
+    d_lng = math.radians(b.lng - a.lng)
+    h = (
+        math.sin(d_lat / 2) ** 2
+        + math.cos(math.radians(a.lat)) * math.cos(math.radians(b.lat)) * math.sin(d_lng / 2) ** 2
+    )
+    return 2 * radius * math.asin(math.sqrt(h))
+
+
+def is_same_place(a: AddressCandidate | None, b: AddressCandidate | None) -> bool:
+    """Whether pickup ``a`` and destination ``b`` name one place.
+
+    Same id, same normalized address, or coordinates within a few steps of each
+    other. The last matters because the providers disagree about where a
+    landmark is by tens of metres.
+    """
+    if a is None or b is None:
+        return False
+    if a.id == b.id or normalize_query(a.display_address) == normalize_query(b.display_address):
+        return True
+    return _distance_meters(a, b) <= _SAME_PLACE_METERS
 
 
 #: Administrative prefixes, so "Hoàn Kiếm" and "Quận Hoàn Kiếm" compare equal

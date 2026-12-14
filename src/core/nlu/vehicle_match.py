@@ -20,13 +20,25 @@ from src.core.engine.domain import (
 _SEAT_WORDS = {
     "bon": 4,
     "4": 4,
+    "four": 4,
     "nam": 5,
     "5": 5,
+    "five": 5,
     "sau": 6,
     "6": 6,
+    "six": 6,
     "bay": 7,
     "7": 7,
+    "seven": 7,
 }
+
+
+#: The unit that follows a seat count. "chỗ" (also "chỗ ngồi") is the spoken
+#: Vietnamese form; "seater"/"seats" is what a customer says when they read the
+#: English menu aloud ("4 seater", "7-seater", "four seats"). Diacritics are
+#: already gone by the time this runs, and ``normalize_query`` turns the hyphen
+#: of "4-seater" into a space.
+_SEAT_UNIT = r"(?:cho(?:\s+ngoi)?|seat(?:er|ers|s)?)(?![a-z])"
 
 
 #: A seat count as spoken: the number word, then "chỗ" (diacritics stripped by
@@ -40,7 +52,25 @@ _SEAT_WORDS = {
 #: belt-and-braces rather than the only guard. ``\s*`` covers "4chỗ" from the
 #: same source, and the leading boundary keeps the "2" in "xe 12 chỗ" from
 #: reading as a seat count.
-_SEAT_PHRASE = re.compile(r"(?:^|\s)(" + "|".join(sorted(_SEAT_WORDS, key=len, reverse=True)) + r")\s*cho(?![a-z])")
+_SEAT_PHRASE = re.compile(r"(?:^|\s)(" + "|".join(sorted(_SEAT_WORDS, key=len, reverse=True)) + r")\s*" + _SEAT_UNIT)
+
+
+#: Any seat count, including one the catalogue does not have ("xe 16 chỗ",
+#: "9 seater"). Used only to tell the customer the car they asked for is not on
+#: offer; it never selects a vehicle.
+_ANY_SEAT_PHRASE = re.compile(
+    r"(?:^|\s)(?P<lead>(?:xe|o to|oto|loai|goi|dat|chon|di)\s+)?(?P<count>\d{1,3})\s*(?P<unit>" + _SEAT_UNIT + r")"
+)
+
+
+#: Names for the cars on the menu that customers say in English, or in the
+#: shorthand a dispatcher uses. Each is rewritten to the word that already
+#: singles the car out in its label, so one matching path serves both
+#: languages and the catalogue stays the only source of truth.
+_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:motorbikes?|motorcycles?|scooters?|bikes?|xe om)\b"), "xe may"),
+    (re.compile(r"\b(?:luxury|premium|vip)\b"), "cao cap"),
+)
 
 
 #: Label words shared by every car in the catalogue, so they name none of them.
@@ -78,6 +108,8 @@ def detect_vehicle(utterance: str, vehicles: Sequence[VehicleOption]) -> str | N
     Seat count comes last because several cars can share one.
     """
     text = _HANG_UP_PHRASE.sub(" ", normalize_query(utterance))
+    for pattern, replacement in _ALIASES:
+        text = pattern.sub(replacement, text)
 
     for vehicle in vehicles:
         distinctive = _distinctive_label_words(vehicle.label)
@@ -108,3 +140,62 @@ def _plainest_with_seats(seats: int, vehicles: Sequence[VehicleOption]) -> str |
         return None
     plain = next((v for v in matching if not _distinctive_label_words(v.label)), None)
     return (plain or matching[0]).id
+
+
+#: Vehicles customers ask for that no ride-hailing menu here carries. The spoken
+#: form is what the agent says back, so the customer hears the thing they asked
+#: for named — not a generic refusal.
+_UNSUPPORTED_KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:xe|o to|oto)\s+dien\b|\bvinfast\b"), "xe điện"),
+    (re.compile(r"\bxe\s+tai\b"), "xe tải"),
+    (re.compile(r"\btaxi\b"), "taxi"),
+    (re.compile(r"\bxe\s+(?:buyt|bus|khach)\b|\bbus\b"), "xe buýt hoặc xe khách"),
+    (re.compile(r"\b(?:limousine|limo)\b"), "xe limousine"),
+    (re.compile(r"\bxe\s+dap\b"), "xe đạp"),
+    (re.compile(r"\bxe\s+(?:ban tai|pickup)\b"), "xe bán tải"),
+    (re.compile(r"\bxe\s+(?:cuu thuong)\b"), "xe cứu thương"),
+    (re.compile(r"\b(?:minivan|xe van)\b"), "xe van"),
+)
+
+
+def detect_unsupported_vehicle(
+    utterance: str,
+    vehicles: Sequence[VehicleOption],
+    *,
+    awaiting_vehicle: bool = False,
+) -> str | None:
+    """The car the customer asked for, spoken, when the menu does not carry it.
+
+    Two shapes: a seat count nobody offers ("xe 16 chỗ", "9 seater"), and a
+    kind of vehicle that is not a taxi-style car at all ("xe điện", "xe tải").
+    Returns ``None`` when the turn names a car that *is* offered — that is
+    :func:`detect_vehicle`'s job — so a customer who says a supported thing is
+    never told it is unavailable.
+
+    "chỗ" with diacritics stripped is "cho", which is also "chợ" — "số 24 chợ
+    Đồng Xuân" must not read as a 24-seater. A bare count is therefore believed
+    only when the machine is waiting for a car (``awaiting_vehicle``) or the
+    count follows a word that asks for one ("xe", "loại", "đặt"…). The English
+    "seater" has no such twin and is always believed.
+    """
+    if detect_vehicle(utterance, vehicles) is not None:
+        return None
+
+    text = _HANG_UP_PHRASE.sub(" ", normalize_query(utterance))
+    offered = {vehicle.seats for vehicle in vehicles}
+    for match in _ANY_SEAT_PHRASE.finditer(text):
+        count = int(match.group("count"))
+        english = match.group("unit").startswith("seat")
+        believed = english or awaiting_vehicle or match.group("lead") is not None
+        if believed and count > 0 and count not in offered:
+            return f"xe {count} chỗ"
+
+    # "four seater" and friends: spelled-out counts that the catalogue lacks.
+    spelled = _SEAT_PHRASE.search(text)
+    if spelled is not None and (awaiting_vehicle or "seat" in spelled.group(0)) and _SEAT_WORDS[spelled.group(1)] not in offered:
+        return f"xe {_SEAT_WORDS[spelled.group(1)]} chỗ"
+
+    for pattern, spoken in _UNSUPPORTED_KINDS:
+        if pattern.search(text):
+            return spoken
+    return None

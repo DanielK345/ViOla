@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 
 from src.core.engine.conversation import prompts
 from src.core.engine.conversation.extraction import Extraction
@@ -11,13 +12,44 @@ from src.core.engine.domain import (
     CallStatus,
     Intent,
     TranscriptRole,
+    VehicleOption,
 )
+from src.core.nlu.vehicle_match import detect_unsupported_vehicle
 
 logger = logging.getLogger("alosm.engine")
 
 
 class VehicleMixin:
     """Vehicle questions, changes and choice."""
+
+    async def _reject_unsupported_vehicle(
+        self,
+        utterance: str,
+        reading: Extraction,
+        vehicles: Sequence[VehicleOption],
+    ) -> bool:
+        """Says so when the customer asks for a car the menu does not carry.
+
+        Returns True when the turn was consumed. A turn that also names an
+        address is *not* consumed — the notice is spoken, then the address is
+        read back as usual — so one unsupported word never costs the customer a
+        route they had already given.
+        """
+        if reading.vehicle_id or not vehicles:
+            return False
+        asking = next_action(self._snapshot).kind is ActionKind.ASK_VEHICLE
+        requested = detect_unsupported_vehicle(utterance, vehicles, awaiting_vehicle=asking)
+        if requested is None:
+            return False
+
+        carries_route = bool(reading.pickup_text or reading.destination_text)
+        offered = [vehicle.label[:1].lower() + vehicle.label[1:] for vehicle in vehicles]
+        await self._say(prompts.vehicle_unsupported(requested, offered, ask=asking and not carries_route))
+        if carries_route:
+            return False
+        if not asking:
+            await self._prompt_next()
+        return True
 
     async def _answer_vehicle_question(self, reading: Extraction) -> bool:
         """Applies a vehicle choice when a vehicle choice is what was asked for.

@@ -299,6 +299,24 @@ def chose_schedule(schedule_display: str) -> str:
     return f"Đón lúc {schedule_display}."
 
 
+def vehicle_unsupported(requested: str, offered: list[str], *, ask: bool) -> str:
+    """The car asked for is not on the menu — say so, and say what is.
+
+    Silence here was the bug: the question was simply asked again, so a customer
+    who wanted a 16-seater heard "4 chỗ hay 7 chỗ?" and could only guess that
+    16 was refused. ``ask`` is False when the machine is about to re-ask
+    something else, so the menu is read once and the question is not doubled.
+    """
+    menu = ", ".join(offered[:-1]) + f" và {offered[-1]}" if len(offered) > 1 else "".join(offered)
+    sentence = f"Rất tiếc, {requested} hiện chưa có trong dịch vụ của AloSM. Em đang có {menu}."
+    return f"{sentence} Anh chị chọn giúp em loại xe nào ạ?" if ask else sentence
+
+
+def same_place(address: str, *, redo: str) -> str:
+    """Pickup and destination resolved to one place; ``redo`` is the slot to repeat."""
+    return f"Điểm đón và điểm đến đang trùng nhau tại {address}. Anh chị cho em xin lại {redo} khác ạ."
+
+
 def chose_candidate(display_address: str) -> str:
     return f"Chọn: {display_address}"
 
