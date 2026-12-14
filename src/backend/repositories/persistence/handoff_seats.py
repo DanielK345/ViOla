@@ -127,6 +127,31 @@ class HandoffSeatMixin(_RepositoryBase):
             rows = (await db.execute(select(Handoff).where(Handoff.id.in_(ids)))).scalars().all()
             return [self._handoff_dict(row) for row in rows]
 
+    async def cancel_waiting_handoff(self, *, session_id: str, note: str) -> list[dict[str, object]]:
+        """The customer withdrew the request while nobody had taken it.
+
+        Only a call still ``pending`` is closed. One an operator has accepted is theirs: it holds a seat,
+        the operator may already be dialling in, and taking it away from under them is not the customer's
+        call to make. An empty list therefore means "too late", not "nothing to do", and the caller says so.
+
+        The reason is ``OTHER`` with a note rather than a new code, since the reason column is constrained
+        and this is a closure no operator ever sees as work.
+        """
+
+        now = datetime.now(UTC)
+        async with self.factory() as db, db.begin():
+            closed = await db.execute(
+                update(Handoff)
+                .where(Handoff.session_id == session_id, Handoff.status == "pending")
+                .values(status="failed", resolved_at=now, resolution_reason="OTHER", resolution_note=note)
+                .returning(Handoff.id)
+            )
+            ids = list(closed.scalars().all())
+            if not ids:
+                return []
+            rows = (await db.execute(select(Handoff).where(Handoff.id.in_(ids)))).scalars().all()
+            return [self._handoff_dict(row) for row in rows]
+
     async def repair_seats(self) -> list[dict[str, object]]:
         """Put back every accepted call a seat holds beyond its first.
 

@@ -59,6 +59,28 @@ class HandoffToolsMixin:
         )
         acknowledgement.add_done_callback(lambda _: self.session.output.set_audio_enabled(False))
 
+    async def _cancel_handoff(self) -> bool:
+        """Take the customer back out of the operator queue so the assistant can carry on.
+
+        False when it is too late: an operator accepted (or the AI is already muted for a legacy wait). The
+        queue decides, not this process, so a second tap and an operator's accept cannot both win.
+        """
+        data = self._session_data
+        if data is None or self._handoff_wait_started:
+            return False
+        current = data.handoff
+        if current is None or current.status != "pending":
+            return False
+        if not await self._handoffs.cancel_waiting(data.app_session_id):
+            return False
+        data.handoff = None
+        data.handoff_requested = False
+        data.clear_failure()
+        await self._state_store.save(data)
+        await publish_booking_state(self.session)
+        logger.info("handoff_cancelled_by_customer session=%s", data.app_session_id)
+        return True
+
     async def _create_handoff(self, reason: str) -> str:
         if self._session_data is None:
             return json.dumps(

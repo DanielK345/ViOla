@@ -153,3 +153,163 @@ async def test_a_participant_without_identity_is_ignored(identity: str | None) -
     await drain()
 
     assert service.left == []
+
+
+class _Queue:
+    def __init__(self, *, released: bool = True) -> None:
+        self.released = released
+        self.cancelled: list[str] = []
+
+    async def cancel_waiting(self, session_id: str) -> bool:
+        self.cancelled.append(session_id)
+        return self.released
+
+
+class _Store:
+    def __init__(self) -> None:
+        self.saved = 0
+
+    async def save(self, data: Any) -> None:
+        self.saved += 1
+
+
+def _waiting_agent(queue: _Queue, *, status: str = "pending") -> tuple[Any, list[int]]:
+    from src.voice_agent.session_data import HandoffState
+
+    agent = _Handoffs(None, queue)
+    agent._handoff_wait_started = False  # type: ignore[attr-defined]
+    agent._state_store = _Store()  # type: ignore[attr-defined]
+    agent.session = object()  # type: ignore[attr-defined]
+    agent._session_data.handoff = HandoffState(handoff_id="h-1", status=status, reason_code="USER_REQUEST")  # type: ignore[union-attr]
+    agent._session_data.handoff_requested = True  # type: ignore[union-attr]
+    published: list[int] = []
+    return agent, published
+
+
+async def test_coming_back_clears_the_wait_and_republishes(monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.voice_agent.agent_tools.handoff as module
+
+    published: list[int] = []
+
+    async def publish(_session: Any) -> None:
+        published.append(1)
+
+    monkeypatch.setattr(module, "publish_booking_state", publish)
+    queue = _Queue()
+    agent, _ = _waiting_agent(queue)
+
+    assert await agent._cancel_handoff() is True
+
+    data = agent._session_data
+    assert queue.cancelled == ["session-1"]
+    assert data.handoff is None and data.handoff_requested is False
+    assert agent._state_store.saved == 1 and published == [1]
+
+
+@pytest.mark.parametrize("status", ["accepted", "connected"])
+async def test_an_operator_who_has_the_call_is_never_taken_off_it(
+    monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    import src.voice_agent.agent_tools.handoff as module
+
+    async def publish(_session: Any) -> None: ...
+
+    monkeypatch.setattr(module, "publish_booking_state", publish)
+    queue = _Queue()
+    agent, _ = _waiting_agent(queue, status=status)
+
+    assert await agent._cancel_handoff() is False
+    assert queue.cancelled == [] and agent._session_data.handoff is not None
+
+
+async def test_when_the_queue_says_too_late_the_wait_stays(monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.voice_agent.agent_tools.handoff as module
+
+    async def publish(_session: Any) -> None: ...
+
+    monkeypatch.setattr(module, "publish_booking_state", publish)
+    agent, _ = _waiting_agent(_Queue(released=False))
+
+    assert await agent._cancel_handoff() is False
+    assert agent._session_data.handoff is not None and agent._state_store.saved == 0
+
+
+async def test_a_legacy_wait_that_muted_the_assistant_cannot_be_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.voice_agent.agent_tools.handoff as module
+
+    async def publish(_session: Any) -> None: ...
+
+    monkeypatch.setattr(module, "publish_booking_state", publish)
+    queue = _Queue()
+    agent, _ = _waiting_agent(queue)
+    agent._handoff_wait_started = True
+
+    assert await agent._cancel_handoff() is False
+    assert queue.cancelled == []
+
+
+class _GateAgent:
+    """Just enough of AloSMAgent for the turn gate: it reads the same attributes in the same order."""
+
+    def __init__(self, *, core: bool, wait_started: bool = False) -> None:
+        self.heard: list[str] = []
+        self._core = core
+        self._handoff_wait_started = wait_started
+
+    def _core_drives(self) -> bool:
+        return self._core
+
+    async def run_core_turn(self, text: str, confidence: float | None) -> bool:
+        self.heard.append(text)
+        return False
+
+
+async def _through_the_gate(agent: _GateAgent, status: str, text: str) -> None:
+    """Run the real gate from ``AloSMAgent.on_user_turn_completed`` against a stub."""
+    from livekit.agents import StopResponse, llm
+
+    from src.voice_agent.agent import AloSMAgent
+    from src.voice_agent.session_data import HandoffState
+
+    agent._session_data = _userdata()  # type: ignore[attr-defined]
+    agent._session_data.handoff = HandoffState(handoff_id="h-1", status=status, reason_code="USER_REQUEST")  # type: ignore[attr-defined]
+    with pytest.raises(StopResponse):
+        await AloSMAgent.on_user_turn_completed(
+            agent,  # type: ignore[arg-type]
+            llm.ChatContext.empty(),
+            llm.ChatMessage(role="user", content=[text]),
+        )
+
+
+async def test_while_waiting_the_engine_hears_the_turn_so_the_customer_can_come_back() -> None:
+    agent = _GateAgent(core=True)
+
+    await _through_the_gate(agent, "pending", "thôi không cần tổng đài nữa")
+
+    assert agent.heard == ["thôi không cần tổng đài nữa"]
+
+
+@pytest.mark.parametrize("status", ["accepted", "connected"])
+async def test_once_an_operator_has_the_call_the_engine_hears_nothing(status: str) -> None:
+    agent = _GateAgent(core=True)
+
+    await _through_the_gate(agent, status, "thôi không cần tổng đài nữa")
+
+    assert agent.heard == []
+
+
+async def test_without_the_engine_driving_or_with_the_assistant_muted_nothing_is_heard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.voice_agent.agent as module
+
+    async def no_rewrite(**_: Any) -> None: ...
+
+    monkeypatch.setattr(module, "rewrite_livekit_user_turn", no_rewrite)
+    legacy, muted = _GateAgent(core=False), _GateAgent(core=True, wait_started=True)
+    legacy._transcript_rewriter = None  # type: ignore[attr-defined]
+
+    await _through_the_gate(legacy, "pending", "thôi không cần tổng đài nữa")
+    await _through_the_gate(muted, "pending", "thôi không cần tổng đài nữa")
+
+    assert legacy.heard == [] and muted.heard == []

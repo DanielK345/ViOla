@@ -13,6 +13,8 @@ from src.voice_agent.session_data import AloSMSessionData
 class DurableHandoffService(Protocol):
     async def create_handoff_durable(self, payload: dict[str, object]) -> dict[str, object]: ...
 
+    async def cancel_waiting_handoff_durable(self, *, session_id: str, note: str) -> bool: ...
+
 
 class HandoffToolsService:
     def __init__(
@@ -22,6 +24,12 @@ class HandoffToolsService:
     ) -> None:
         self._service = service or HandoffService()
         self._safety_classifier = safety_classifier or SafetyClassifier()
+
+    async def cancel_waiting(self, session_id: str) -> bool:
+        """Withdraw this session's handoff if no operator has taken it yet."""
+        return await self._service.cancel_waiting_handoff_durable(
+            session_id=session_id, note="CUSTOMER_RESUMED_ASSISTANT"
+        )
 
     def _classify(self, reason: str) -> tuple[str, int, str, str, bool]:
         safety = self._safety_classifier.assess(reason)

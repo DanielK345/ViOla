@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -12,6 +12,9 @@ from src.backend.services.engine_tools import EngineTools
 from src.core.commands import (
     BookingConfirm,
     Command,
+    HandoffAcceptOffer,
+    HandoffCancel,
+    HandoffDeclineOffer,
     HandoffRequest,
     ScheduleChoose,
     SessionEnd,
@@ -101,6 +104,7 @@ class CoreRuntime:
         config: ConversationConfig | None = None,
         restored: dict[str, object] | None = None,
         now_ms: Callable[[], int] = lambda: int(time.time() * 1000),
+        cancel_handoff: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self.mode = mode
         self.sink = sink
@@ -121,6 +125,7 @@ class CoreRuntime:
             started_at=now_ms(),
             now_ms=now_ms,
             snapshot=snapshot,
+            cancel_handoff=cancel_handoff,
         )
 
     @property
@@ -214,4 +219,10 @@ class CoreRuntime:
                 return {"ok": await self.machine.confirm_booking()}
             case HandoffRequest():
                 return {"ok": await self.machine.escalate(HandoffReason.CUSTOMER_REQUESTED)}
+            case HandoffAcceptOffer():
+                return {"ok": await self.machine.answer_handoff_offer(True)}
+            case HandoffDeclineOffer():
+                return {"ok": await self.machine.answer_handoff_offer(False)}
+            case HandoffCancel():
+                return {"ok": await self.machine.resume_from_handoff()}
         return {"ok": False, "error": "UNSUPPORTED"}

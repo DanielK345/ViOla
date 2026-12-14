@@ -71,6 +71,7 @@ def make_core_factory(*, mode: str, state_store: VoiceStateStore) -> CoreFactory
             tools=tools,
             sink=sink,
             restored=userdata.core_state if mode == "core" else None,
+            cancel_handoff=agent._cancel_handoff if mode == "core" else None,
         )
         runtime_ref.append(runtime)
         return runtime

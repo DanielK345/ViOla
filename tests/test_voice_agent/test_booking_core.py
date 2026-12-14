@@ -428,3 +428,65 @@ async def test_start_booking_defers_to_the_engine_when_it_drives() -> None:
     assert agent._core_drives()
     reply = await agent.start_booking._func(agent)  # type: ignore[attr-defined]
     assert "điểm đón" in reply
+
+
+async def test_the_offer_buttons_and_the_way_back_are_wired_to_the_engine() -> None:
+    from src.core.commands import HandoffAcceptOffer, HandoffCancel, HandoffDeclineOffer
+
+    runtime = _runtime()
+    await runtime.start()
+    await runtime.machine.submit_utterance("Đặt xe từ xyzabc đến Times City")
+    await runtime.machine.submit_utterance("qwerty")
+    await runtime.machine.submit_utterance("asdfgh")
+    assert runtime.snapshot.handoff_offer is not None
+
+    assert await runtime.apply_command(HandoffDeclineOffer()) == {"ok": True}
+    assert runtime.snapshot.handoff_offer is None
+    assert await runtime.apply_command(HandoffDeclineOffer()) == {"ok": False}, "a stale tap is refused"
+
+    await runtime.machine.submit_utterance("Cho tôi gặp tổng đài viên")
+    assert runtime.snapshot.status is CallStatus.HANDOFF_PENDING
+    # No queue is wired into this runtime, so coming back is refused in words rather than half-done.
+    assert await runtime.apply_command(HandoffCancel()) == {"ok": True}
+    assert runtime.snapshot.status is CallStatus.HANDOFF_PENDING
+    assert await runtime.apply_command(HandoffAcceptOffer()) == {"ok": False}
+
+
+async def test_coming_back_from_the_queue_goes_through_the_queue_first() -> None:
+    from src.core.commands import HandoffCancel
+
+    released: list[bool] = []
+
+    async def cancel() -> bool:
+        released.append(True)
+        return True
+
+    gw, *_ = _gateway()
+    tools = EngineTools(
+        geocoder=FakeGeocoder(),  # type: ignore[arg-type]
+        router=FakeRouter(8_460),  # type: ignore[arg-type]
+        create_booking=gw.create_booking,
+        request_handoff=gw.request_handoff,
+        on_quote=gw.on_quote,
+        alias=lambda q: None,
+    )
+    runtime = CoreRuntime(
+        mode="core",
+        call_id="CA-2",
+        user_id="user-1",
+        display_name="Khách",
+        phone_masked=None,
+        tools=tools,
+        sink=RecordingSink(),
+        now_ms=lambda: FIXED_NOW_MS,
+        cancel_handoff=cancel,
+    )
+    await runtime.start()
+    await runtime.machine.submit_utterance("Cho tôi gặp tổng đài viên")
+    assert runtime.snapshot.status is CallStatus.HANDOFF_PENDING
+
+    assert await runtime.apply_command(HandoffCancel()) == {"ok": True}
+
+    assert released == [True]
+    assert runtime.snapshot.status is not CallStatus.HANDOFF_PENDING
+    assert runtime.snapshot.handoff_reason is None

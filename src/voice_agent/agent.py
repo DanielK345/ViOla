@@ -160,6 +160,13 @@ class AloSMAgent(CoreTurnMixin, HandoffToolsMixin, CancelToolsMixin, PostBooking
         # Stop this turn before the LLM can add a second AI reply after a handoff.
         current = self._session_data.handoff if self._session_data is not None else None
         if current is not None and current.status in {"pending", "accepted", "connected"}:
+            # One exception: while the request is only *waiting*, the engine hears the turn so a customer
+            # can say "thôi không cần tổng đài nữa" and carry on. It ignores everything else.
+            if current.status == "pending" and self._core_drives() and not self._handoff_wait_started:
+                await self.run_core_turn(
+                    new_message.text_content or "",
+                    _recognizer_confidence(getattr(new_message, "transcript_confidence", None)),
+                )
             raise StopResponse()
 
         # The parent sees the first booking utterance before BookingTask owns the

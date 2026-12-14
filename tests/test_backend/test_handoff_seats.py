@@ -212,3 +212,41 @@ async def test_queue_lists_open_calls_by_priority_then_recent_closed_ones(repo):
     ids = [r["handoff_id"] for r in await repo.list_queue()]
 
     assert ids == [high, low, done]
+
+
+async def test_a_customer_can_withdraw_a_call_nobody_has_taken(repo):
+    handoff_id = await add(repo, "ses_1")
+
+    changed = await repo.cancel_waiting_handoff(session_id="ses_1", note="CUSTOMER_RESUMED_ASSISTANT")
+
+    assert [record["handoff_id"] for record in changed] == [handoff_id]
+    record = await get(repo, handoff_id)
+    assert record["status"] == "failed"
+    assert record["resolution_reason"] == "OTHER"
+    assert record["resolution_note"] == "CUSTOMER_RESUMED_ASSISTANT"
+    assert record["customer_left_at"] is None, "the customer did not leave, so that must not be recorded"
+
+
+async def test_a_call_an_operator_has_accepted_cannot_be_withdrawn(repo):
+    handoff_id = await add(repo, "ses_1")
+    await repo.accept_handoff(handoff_id, "op_a")
+
+    assert await repo.cancel_waiting_handoff(session_id="ses_1", note="CUSTOMER_RESUMED_ASSISTANT") == []
+
+    record = await get(repo, handoff_id)
+    assert record["status"] == "accepted"
+    assert record["operator_id"] == "op_a"
+
+
+async def test_withdrawing_twice_or_for_an_unknown_session_changes_nothing(repo):
+    await add(repo, "ses_1")
+    assert await repo.cancel_waiting_handoff(session_id="ses_1", note="x")
+    assert await repo.cancel_waiting_handoff(session_id="ses_1", note="x") == []
+    assert await repo.cancel_waiting_handoff(session_id="ses_unknown", note="x") == []
+
+
+async def test_an_operator_accepting_after_the_withdrawal_is_refused(repo):
+    handoff_id = await add(repo, "ses_1")
+    await repo.cancel_waiting_handoff(session_id="ses_1", note="x")
+
+    assert await outcome(repo.accept_handoff(handoff_id, "op_a")) != "OK"

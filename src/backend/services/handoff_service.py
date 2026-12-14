@@ -90,6 +90,16 @@ class HandoffService:
         records = await self._persistence.mark_customer_left(session_id=session_id, handoff_id=handoff_id)
         return [self._publish(record) for record in records]
 
+    async def cancel_waiting_handoff_durable(self, *, session_id: str, note: str) -> bool:
+        """Close this session's still-pending handoff at the customer's request.
+
+        False when there is nothing left to close, which is how the caller learns an operator got there first.
+        """
+        records = await self._persistence.cancel_waiting_handoff(session_id=session_id, note=note)
+        for record in records:
+            self._publish(record)
+        return bool(records)
+
     async def repair_seats_durable(self) -> list[dict[str, object]]:
         """Run at boot: puts back any call a seat holds beyond its first."""
         return [self._publish(record) for record in await self._persistence.repair_seats()]
