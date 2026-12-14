@@ -2,6 +2,10 @@ name: Deploy staging
 
 on:
   workflow_call:
+    secrets:
+      # ci.yml passes this in; GitHub rejects the whole caller workflow when a passed secret is not declared here.
+      GHCR_TOKEN:
+        required: true
 
 permissions:
   contents: read
