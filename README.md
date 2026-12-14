@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>🚖 AloSM — Trợ lý đặt xe bằng giọng nói</h1>
+<h1>🚖 ViOla — Trợ lý đặt xe bằng giọng nói</h1>
 
 <h3>Trợ lý AI đặt xe qua giọng nói và text, nhúng vào app đặt xe</h3>
 
@@ -65,8 +65,8 @@ flowchart LR
         MAPS["Lớp maps: Goong, GoGoDuk, Nominatim, OSRM, cache"]
     end
 
-    subgraph WK["Voice worker alosm-voice"]
-        AG["AloSMAgent: VAD, STT, TTS, tool phụ trợ"]
+    subgraph WK["Voice worker ViOla-voice"]
+        AG["ViOlaAgent: VAD, STT, TTS, tool phụ trợ"]
         BC["booking_core: runtime, sink, RPC"]
         ENG["src/core/engine: ConversationMachine, policy, guardrails"]
         TL["EngineTools: địa điểm, tuyến, giá, đặt xe, handoff"]
@@ -110,14 +110,14 @@ sequenceDiagram
     participant W as Frontend (use-livekit-call)
     participant B as Backend
     participant L as LiveKit
-    participant A as Worker: AloSMAgent
+    participant A as Worker: ViOlaAgent
     participant E as Engine (ConversationMachine)
     participant T as EngineTools
     participant S as Blaze STT/TTS
 
     K->>W: Bấm gọi
     W->>B: POST /sessions, POST /livekit/token
-    B-->>W: token + tên agent alosm-voice
+    B-->>W: token + tên agent ViOla-voice
     W->>L: Vào room, bật mic
     L->>A: Dispatch agent vào room
     A-->>W: Lời chào + snapshot v2
@@ -216,7 +216,7 @@ flowchart TB
 ### 1.5 Vòng đời trạng thái đặt xe (snapshot v2)
 
 Trạng thái được suy ra thuần túy từ dữ liệu cuộc gọi và là thứ duy nhất frontend dùng để vẽ giao diện
-(topic `alosm.booking_state.v2`; topic v1 vẫn được phát song song cho tới khi bỏ).
+(topic `ViOla.booking_state.v2`; topic v1 vẫn được phát song song cho tới khi bỏ).
 
 ```mermaid
 stateDiagram-v2
@@ -331,7 +331,7 @@ lại của chúng nằm trong `src/voice_agent/config.py`.
 
 ### 2.7 Chạy ba tiến trình
 
-Mở ba terminal, tất cả bắt đầu từ thư mục gốc của repo. Chỉ chạy **một** worker `alosm-voice`.
+Mở ba terminal, tất cả bắt đầu từ thư mục gốc của repo. Chỉ chạy **một** worker `ViOla-voice`.
 
 | # | Tiến trình | Lệnh | Địa chỉ |
 |---|---|---|---|
@@ -354,7 +354,7 @@ curl http://localhost:8000/api/v1/status     # engine, livekit_configured, livek
 ```
 
 `livekit_configured` phải là `true` trước khi thử cuộc gọi. Worker khởi động đúng khi log hiện
-`registered worker` với agent `alosm-voice`.
+`registered worker` với agent `ViOla-voice`.
 
 ### 2.8 Tài khoản và vai trò
 
