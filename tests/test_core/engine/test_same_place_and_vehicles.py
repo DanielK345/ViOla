@@ -147,7 +147,9 @@ class TestUnsupportedVehicles:
             ("9 seater", "xe 9 chỗ"),
             ("nine seater is fine", None),
             ("tôi muốn đi xe điện", "xe điện"),
-            ("gọi taxi cho tôi", "taxi"),
+            ("gọi taxi cho tôi", None),
+            ("book a taxi from Hồ Gươm to Nội Bài", None),
+            ("đặt taxi đi Times City", None),
             ("xe tải nhỏ", "xe tải"),
         ],
     )

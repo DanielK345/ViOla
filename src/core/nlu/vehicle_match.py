@@ -144,11 +144,12 @@ def _plainest_with_seats(seats: int, vehicles: Sequence[VehicleOption]) -> str |
 
 #: Vehicles customers ask for that no ride-hailing menu here carries. The spoken
 #: form is what the agent says back, so the customer hears the thing they asked
-#: for named — not a generic refusal.
+#: for named — not a generic refusal. "taxi" is deliberately absent: customers
+#: say it for "a ride" ("gọi taxi cho tôi", "book a taxi"), and every car on the
+#: menu is one.
 _UNSUPPORTED_KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:xe|o to|oto)\s+dien\b|\bvinfast\b"), "xe điện"),
     (re.compile(r"\bxe\s+tai\b"), "xe tải"),
-    (re.compile(r"\btaxi\b"), "taxi"),
     (re.compile(r"\bxe\s+(?:buyt|bus|khach)\b|\bbus\b"), "xe buýt hoặc xe khách"),
     (re.compile(r"\b(?:limousine|limo)\b"), "xe limousine"),
     (re.compile(r"\bxe\s+dap\b"), "xe đạp"),
