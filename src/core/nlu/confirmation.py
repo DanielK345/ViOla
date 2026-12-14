@@ -91,6 +91,74 @@ def is_explicit_confirmation(value: str) -> bool:
     return _confirmation_core_span(normalized) is not None
 
 
+#: The words that, on their own, say "yes, book it". Spelled with diacritics so
+#: that "đắt" (expensive) is not "đặt" (book) and "vô dụng" is not "đúng".
+_ACCEPT_WORDS = frozenset(
+    {
+        "ok", "oke", "okie", "okay", "okey", "yes", "yeah", "yep",
+        "được", "vâng", "dạ", "ừ", "ừa", "đúng", "chuẩn", "chính", "xác", "nhận",
+        "đồng", "ý", "chốt", "đặt",
+    }
+)  # fmt: skip
+
+#: Courtesy and glue that may surround a yes without changing what it means.
+_ACCEPT_GLUE = frozenset(
+    {
+        "rồi", "đi", "luôn", "nhé", "nha", "nhỉ", "ạ", "giúp", "tôi", "em", "mình", "anh", "chị",
+        "xe", "chuyến", "này", "cho", "và", "cảm", "ơn", "vậy",
+    }
+)  # fmt: skip
+
+_MAX_ACCEPTANCE_WORDS = 8
+_WORD = re.compile(r"[^\W_]+")
+
+
+def _ascii_form(word: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", word.replace("đ", "d"))
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+_ACCEPT_ASCII = frozenset(_ascii_form(word) for word in _ACCEPT_WORDS)
+_GLUE_ASCII = frozenset(_ascii_form(word) for word in _ACCEPT_GLUE)
+
+
+def is_plain_acceptance(utterance: str) -> bool:
+    """True only when the *whole* turn is a yes to the quote.
+
+    ``detect_affirmation`` finds a yes-word anywhere in the sentence, which is
+    right for "đúng rồi" at a read-back and wrong at the point of no return:
+    "ừ để tôi hỏi chồng", "đồ vô dụng" ("dụng" is "dung" is "đúng") and "đúng
+    là đắt thật" all booked a real ride. Here every word must be a yes-word or
+    courtesy, at least one must be a yes-word, and a question mark means it is
+    a question. Anything else is not refused, only not acted on — the caller
+    re-reads the quote, which costs a few seconds instead of a wrong booking.
+
+    Typed text without diacritics is accepted by its plain spelling; text that
+    has diacritics is compared as written, which is what keeps "đắt" apart from
+    "đặt".
+    """
+    if "?" in utterance:
+        return False
+    words = _WORD.findall(unicodedata.normalize("NFC", utterance).casefold())
+    if not words or len(words) > _MAX_ACCEPTANCE_WORDS:
+        return False
+
+    def known(word: str) -> str | None:
+        if word in _ACCEPT_WORDS:
+            return "accept"
+        if word in _ACCEPT_GLUE:
+            return "glue"
+        if word.isascii():
+            if word in _ACCEPT_ASCII:
+                return "accept"
+            if word in _GLUE_ASCII:
+                return "glue"
+        return None
+
+    kinds = [known(word) for word in words]
+    return None not in kinds and "accept" in kinds
+
+
 def is_booking_abandonment_request(value: str) -> bool:
     """Recognize an explicit request to stop an unfinished booking draft."""
 
