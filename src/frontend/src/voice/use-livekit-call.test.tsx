@@ -171,6 +171,83 @@ describe('useLiveKitCall — booking state', () => {
     expect(result.current.chatConnected).toBe(true)
   })
 
+  it('shows the suggested operator as a question to answer, and clears it with the next snapshot', async () => {
+    const { result } = await started()
+    expect(result.current.snapshot.handoffOffer).toBeNull()
+
+    push(TOPIC_V2, v2({ revision: 4, status: 'COLLECTING', handoff_offer: 'ADDRESS_DISAMBIGUATION_EXHAUSTED' }))
+    expect(result.current.snapshot.handoffOffer).toBe('ADDRESS_DISAMBIGUATION_EXHAUSTED')
+    expect(result.current.handoff).toBeNull()
+
+    push(TOPIC_V2, v2({ revision: 5, status: 'COLLECTING', handoff_offer: null }))
+    expect(result.current.snapshot.handoffOffer).toBeNull()
+  })
+
+  it('sends the Chuyển and Thử lại buttons as typed commands', async () => {
+    const { result } = await started()
+    FakeRoom.last.performRpc.mockResolvedValue('{"ok":true}')
+
+    await act(async () => { await result.current.acceptHandoffOffer() })
+    await act(async () => { await result.current.declineHandoffOffer() })
+
+    const methods = FakeRoom.last.performRpc.mock.calls.map(([call]) => call.method)
+    expect(methods).toEqual(['handoff.accept_offer', 'handoff.decline_offer'])
+    expect(FakeRoom.last.sendText).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the sentence a spoken answer would be when the agent is out of reach', async () => {
+    const { result } = await started()
+    FakeRoom.last.remoteParticipants.clear()
+
+    await act(async () => { await result.current.acceptHandoffOffer() })
+    await act(async () => { await result.current.declineHandoffOffer() })
+    await act(async () => { await result.current.returnToAssistant() })
+
+    expect((FakeRoom.last.sendText.mock.calls as unknown[][]).map(([text]) => text)).toEqual([
+      'Tôi muốn chuyển cho tổng đài viên.',
+      'Tôi muốn thử lại.',
+      'Thôi không cần tổng đài nữa, tôi tự đặt.',
+    ])
+  })
+
+  it('forgets a wait the customer walked away from, and routes typing back to the assistant', async () => {
+    const { result } = await started()
+    FakeRoom.last.performRpc.mockResolvedValue('{"ok":true}')
+    const waiting = { handoff_id: 'h-1', status: 'pending', reason_code: 'CUSTOMER_REQUESTED' }
+    push(TOPIC_V2, v2({ revision: 4, status: 'HANDOFF', handoff: waiting }))
+    expect(result.current.handoff?.status).toBe('WAITING')
+
+    await act(async () => { await result.current.returnToAssistant() })
+    expect(FakeRoom.last.performRpc.mock.calls[0][0].method).toBe('handoff.cancel')
+
+    push(TOPIC_V2, v2({ revision: 5, status: 'AWAITING_CONFIRMATION', handoff: null }))
+    expect(result.current.handoff).toBeNull()
+    expect(result.current.chatAvailable).toBe(false)
+
+    await act(async () => { await result.current.submitUtterance('xác nhận') })
+    expect(FakeRoom.last.sendText).toHaveBeenCalledWith('xác nhận', { topic: 'lk.chat' })
+  })
+
+  it('keeps a handoff an operator has already taken when a later snapshot omits it', async () => {
+    const { result } = await started()
+    const taken = { handoff_id: 'h-1', status: 'connected', reason_code: 'CUSTOMER_REQUESTED' }
+    push(TOPIC_V2, v2({ revision: 4, status: 'HANDOFF', handoff: taken }))
+
+    push(TOPIC_V2, v2({ revision: 5, status: 'AWAITING_CONFIRMATION', handoff: null }))
+
+    expect(result.current.handoff?.status).toBe('ACCEPTED')
+  })
+
+  it('does not drop a wait because the engine published HANDOFF before it knew the record id', async () => {
+    const { result } = await started()
+    const waiting = { handoff_id: 'h-1', status: 'pending', reason_code: 'CUSTOMER_REQUESTED' }
+    push(TOPIC_V2, v2({ revision: 4, status: 'HANDOFF', handoff: waiting }))
+
+    push(TOPIC_V2, v2({ revision: 5, status: 'HANDOFF', handoff: null }))
+
+    expect(result.current.handoff?.status).toBe('WAITING')
+  })
+
   it('ignores a v2 snapshot older than the one on screen', async () => {
     const { result } = await started()
     push(TOPIC_V2, v2({ revision: 5 }))

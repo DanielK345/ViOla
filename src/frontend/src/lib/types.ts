@@ -172,6 +172,12 @@ export interface CallSnapshot {
   scheduleAttempts: number
   handoffReason: HandoffReason | null
   /**
+   * AloSM has *suggested* an operator and is waiting for the answer — the
+   * «Chuyển / Thử lại» pair. Nothing is queued yet; that only happens on yes.
+   * Absent or `null` the rest of the time.
+   */
+  handoffOffer?: HandoffReason | null
+  /**
    * A spoken «kết thúc cuộc gọi» / «hủy chuyến», waiting for the yes-or-no the
    * button flow has always asked for.
    *

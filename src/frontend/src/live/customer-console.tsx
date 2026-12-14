@@ -11,6 +11,7 @@ import { isOfflineMode } from '@/lib/config'
 import { useDemoRunner } from '@/lib/demo-runner'
 import { useVehicleQuotes } from '@/lib/use-vehicle-quotes'
 import type { SlotKind } from '@/lib/types'
+import { HandoffPrompt } from '@/components/HandoffPrompt'
 import { Alert } from '@/ui/primitives'
 import { useCall } from '@/voice/use-call'
 import { useMicLevel } from '@/voice/use-mic-level'
@@ -393,6 +394,14 @@ export function CustomerConsole({
             {call.refusedCommand}
           </Alert>
         )}
+        <HandoffPrompt
+          offer={snapshot.handoffOffer != null && snapshot.status !== 'HANDOFF_PENDING' && snapshot.status !== 'HUMAN_ACTIVE'}
+          waiting={snapshot.status === 'HANDOFF_PENDING' && call.handoff?.status === 'WAITING'}
+          busy={call.busy}
+          onAccept={() => void call.acceptHandoffOffer()}
+          onDecline={() => void call.declineHandoffOffer()}
+          onReturn={() => void call.returnToAssistant()}
+        />
 
         {view === 'split' ? (
           <div className="flex w-full flex-col items-center justify-center gap-8 lg:flex-row lg:items-start">

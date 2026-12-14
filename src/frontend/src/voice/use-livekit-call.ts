@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ParticipantKind, Room, RoomEvent, Track } from 'livekit-client'
 
 import { ApiError, api } from '@/api'
-import type { CallSnapshot, HandoffProgress, QueueStatus, TranscriptEntry, VehicleOption } from '@/lib/types'
+import type { CallSnapshot, HandoffProgress, HandoffReason, QueueStatus, TranscriptEntry, VehicleOption } from '@/lib/types'
 import { EMPTY_SLOT } from '@/lib/types'
 import { evaluateBookingReadiness } from '@/lib/booking-guard'
 import type { CallController, UseCallOptions } from './call-types'
@@ -23,6 +23,11 @@ const REFUSAL_TEXT: Record<string, string> = {
   AGENT_UNAVAILABLE: 'Trợ lý chưa sẵn sàng. Anh/chị thử lại sau giây lát.',
 }
 
+/** Said when a transport failure forces the three handoff buttons to go as words instead. */
+const SAY_CHUYEN = 'Tôi muốn chuyển cho tổng đài viên.'
+const SAY_THU_LAI = 'Tôi muốn thử lại.'
+const SAY_QUAY_LAI = 'Thôi không cần tổng đài nữa, tôi tự đặt.'
+
 function pendingSnapshot(callId: string): CallSnapshot {
   return {
     callId,
@@ -42,6 +47,7 @@ function pendingSnapshot(callId: string): CallSnapshot {
     intentAttempts: 0,
     scheduleAttempts: 0,
     handoffReason: null,
+    handoffOffer: null,
     endRequest: 'NONE',
     lastError: null,
     startedAt: Date.now(),
@@ -157,6 +163,7 @@ function snapshotFromVoiceState(
     fare,
     tripReference: typeof booking?.booking_id === 'string' ? booking.booking_id : current.tripReference,
     handoffReason: handoffId ? 'CUSTOMER_REQUESTED' : null,
+    handoffOffer: typeof raw.handoff_offer === 'string' ? raw.handoff_offer as HandoffReason : null,
     lastError: failure ? String(failure.code ?? 'VOICE_AGENT_ERROR') : null,
     version: Number(raw.revision ?? raw.version ?? current.version + 1),
     endRequest: raw.cancellation_confirmation_pending === true ? 'PENDING' : current.endRequest,
@@ -303,6 +310,10 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
         callbacksRef.current.onHandedOff?.(handoffId)
         return { queueEntryId: handoffId, status: published }
       })
+    } else if (String(raw.status ?? '') !== 'HANDOFF') {
+      // The customer went back to the assistant: the snapshot no longer describes any handoff. Forget one that
+      // was still only waiting; one an operator has touched stays, because the queue poll owns its ending.
+      setHandoff((current) => (current?.status === 'WAITING' ? null : current))
     }
 
     const bookingState = object(raw.booking)
@@ -546,6 +557,9 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
   const escalate = useCallback(async (reason: string) => {
     await runCommand('handoff.request', { reason: reason.slice(0, 240) }, `Tôi muốn gặp tổng đài viên. Lý do: ${reason}.`)
   }, [runCommand])
+  const acceptHandoffOffer = useCallback(() => runCommand('handoff.accept_offer', {}, SAY_CHUYEN), [runCommand])
+  const declineHandoffOffer = useCallback(() => runCommand('handoff.decline_offer', {}, SAY_THU_LAI), [runCommand])
+  const returnToAssistant = useCallback(() => runCommand('handoff.cancel', {}, SAY_QUAY_LAI), [runCommand])
 
   const sendChatMessage = useCallback(async (text: string) => {
     const id = handoff?.queueEntryId
@@ -724,6 +738,9 @@ export function useLiveKitCall({ onBooked, onHandedOff }: UseCallOptions = {}): 
     chooseSchedule,
     confirmBooking,
     escalate,
+    acceptHandoffOffer,
+    declineHandoffOffer,
+    returnToAssistant,
     chatConnected: handoff?.status === 'ACCEPTED',
     chatAvailable: Boolean(handoff?.queueEntryId)
       && handoff?.status !== 'RESOLVED'

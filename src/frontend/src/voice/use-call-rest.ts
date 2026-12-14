@@ -39,6 +39,7 @@ function pendingSnapshot(callId: string): CallSnapshot {
     intentAttempts: 0,
     scheduleAttempts: 0,
     handoffReason: null,
+    handoffOffer: null,
     endRequest: 'NONE',
     lastError: null,
     startedAt: Date.now(),
@@ -111,6 +112,7 @@ function snapshotFromApi(value: Record<string, unknown> | null, fallback: CallSn
     intentAttempts: Number(value.intent_attempts ?? 0),
     scheduleAttempts: Number(value.schedule_attempts ?? 0),
     handoffReason: typeof value.handoff_reason === 'string' ? value.handoff_reason as HandoffReason : null,
+    handoffOffer: typeof value.handoff_offer === 'string' ? value.handoff_offer as HandoffReason : null,
     endRequest: String(value.end_request ?? 'NONE').toUpperCase() as CallSnapshot['endRequest'],
     lastError: typeof value.last_error === 'string' ? value.last_error : null,
     startedAt: Number(value.started_at ?? Date.now()),
@@ -313,6 +315,14 @@ export function useRestCall({ onBooked, onHandedOff }: UseCallOptions = {}): Cal
     runCommand({ type: 'schedule.choose', kind, text }), [runCommand])
   const confirmBooking = useCallback(() => runCommand({ type: 'booking.confirm' }), [runCommand])
   const escalate = useCallback((reason: HandoffReason) => runCommand({ type: 'handoff.request', reason }), [runCommand])
+  // The three handoff buttons go as the sentences they stand for: the text path has no typed command for them,
+  // and the engine reads these the same way it reads a spoken yes, no or "quay lại".
+  const acceptHandoffOffer = useCallback(() => submitUtterance('Tôi muốn chuyển cho tổng đài viên.'), [submitUtterance])
+  const declineHandoffOffer = useCallback(() => submitUtterance('Tôi muốn thử lại.'), [submitUtterance])
+  const returnToAssistant = useCallback(
+    () => submitUtterance('Thôi không cần tổng đài nữa, tôi tự đặt.'),
+    [submitUtterance],
+  )
 
   const endCall = useCallback(async (outcome?: 'AI_COMPLETED' | 'HITL_COMPLETED' | 'FAILED') => {
     endedRef.current = true
@@ -389,6 +399,9 @@ export function useRestCall({ onBooked, onHandedOff }: UseCallOptions = {}): Cal
     chooseSchedule,
     confirmBooking,
     escalate,
+    acceptHandoffOffer,
+    declineHandoffOffer,
+    returnToAssistant,
     chatConnected: false,
     chatClosed: handoff?.status === 'RESOLVED' || handoff?.status === 'ABANDONED',
     sendChatMessage: async (_text: string) => {

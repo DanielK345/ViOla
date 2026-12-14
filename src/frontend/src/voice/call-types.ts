@@ -95,6 +95,15 @@ export interface CallController {
   chooseSchedule: (kind: ScheduleKind, text?: string, pickupAtMs?: number) => Promise<void>
   confirmBooking: () => Promise<void>
   escalate: (reason: HandoffReason) => Promise<void>
+  /** «Chuyển»: yes to AloSM's suggestion of an operator (`snapshot.handoffOffer`). */
+  acceptHandoffOffer: () => Promise<void>
+  /** «Thử lại»: no to the suggestion; AloSM carries on from where it was. */
+  declineHandoffOffer: () => Promise<void>
+  /**
+   * «Quay lại trợ lý»: leave the operator queue while nobody has taken the
+   * call. Refused by the worker once an operator has accepted it.
+   */
+  returnToAssistant: () => Promise<void>
   /**
    * True once an operator has accepted (`snapshot.status === 'HUMAN_ACTIVE'`)
    * and the operator has not resolved/abandoned the call since. Gates whether
