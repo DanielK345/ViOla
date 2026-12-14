@@ -1,0 +1,8 @@
+# Áp dụng riêng cho Docker/web.Dockerfile (frontend + Caddy): chỉ cần src/frontend và Caddyfile.
+*
+!src/frontend
+!Docker/Caddyfile
+src/frontend/node_modules
+src/frontend/dist
+src/frontend/.env*
+!src/frontend/.env.example

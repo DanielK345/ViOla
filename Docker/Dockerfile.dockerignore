@@ -1,0 +1,38 @@
+# Áp dụng riêng cho Docker/Dockerfile (image backend + worker): chỉ giữ thứ runtime cần.
+.git
+.github
+.claude
+.codex
+.agents
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+node_modules/
+*.db
+*.sqlite3
+logs/
+.ai-log/
+maps-data/
+infra/
+*.osm.pbf
+*.tar.gz
+
+# Không thuộc runtime backend
+OlaSM/
+src/frontend/
+tests/
+docs/
+reports/
+presentation/
+benchmarks/
+datasets/
+eval_cases/
+"P-160 review"/
+agent/
+skills-lock.json

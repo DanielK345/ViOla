@@ -17,6 +17,9 @@ env:
   AWS_ROLE_ARN: arn:aws:iam::006127064063:role/p160-github-actions-staging
   EC2_INSTANCE_ID: i-0b63e11dd13894269
   IMAGE_NAME: ghcr.io/ai20k-build-phase-cohort-3/p-160
+  # Tên miền công khai và tài khoản GHCR được máy EC2 dùng khi kéo image. Đổi theo môi trường của nhóm.
+  PUBLIC_HOSTNAME: staging.alosm.nairyuuu.site
+  GHCR_USERNAME: hyeiu142
 
 concurrency:
   group: staging-deploy
@@ -41,7 +44,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          file: ./Docker/Dockerfile
           push: true
           tags: |
             ${{ env.IMAGE_NAME }}:development
@@ -49,18 +52,19 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/AI20K-Build-Phase-Cohort-3/P-160
 
-      - name: Build and push frontend image
+      - name: Build and push web image (frontend + Caddy)
         uses: docker/build-push-action@v6
         with:
-          context: ./src/frontend
-          file: ./src/frontend/Dockerfile
+          context: .
+          file: ./Docker/web.Dockerfile
           push: true
+          # VITE_* nằm trong bundle của trình duyệt: chỉ truyền key Maptiles công khai (giới hạn theo referrer).
           build-args: |
-            VITE_API_URL=
-            VITE_API_BASE_URL=
+            VITE_API_BASE_URL=/api/v1
+            VITE_GOONG_MAPTILES_KEY=${{ vars.VITE_GOONG_MAPTILES_KEY }}
           tags: |
-            ${{ env.IMAGE_NAME }}:frontend-development
-            ${{ env.IMAGE_NAME }}:frontend-${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:web-development
+            ${{ env.IMAGE_NAME }}:web-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/AI20K-Build-Phase-Cohort-3/P-160
 
@@ -75,25 +79,25 @@ jobs:
         run: |
           set -euo pipefail
 
-          compose_b64="$(base64 -w0 docker-compose.staging.yml)"
+          compose_b64="$(base64 -w0 Docker/docker-compose.staging.yml)"
           script_b64="$(base64 -w0 scripts/deploy-staging.sh)"
-          caddyfile_b64="$(base64 -w0 Caddyfile)"
+          run_env="IMAGE_NAME=${IMAGE_NAME} IMAGE_TAG=${GITHUB_SHA} PUBLIC_HOSTNAME=${PUBLIC_HOSTNAME} GHCR_USERNAME=${GHCR_USERNAME} AWS_REGION=${AWS_REGION}"
           parameters="$(jq -cn \
             --arg compose "$compose_b64" \
             --arg script "$script_b64" \
-            --arg caddyfile "$caddyfile_b64" \
+            --arg run_env "$run_env" \
             '{commands:[
-              ("printf %s " + $compose + " | base64 -d > /opt/p160-staging/docker-compose.staging.yml"),
-              ("printf %s " + $caddyfile + " | base64 -d > /opt/p160-staging/Caddyfile"),
-              ("printf %s " + $script + " | base64 -d > /opt/p160-staging/deploy-staging.sh"),
-              "chmod 700 /opt/p160-staging/deploy-staging.sh",
-              "bash /opt/p160-staging/deploy-staging.sh"
+              "install -d -m 700 /opt/alosm",
+              ("printf %s " + $compose + " | base64 -d > /opt/alosm/docker-compose.staging.yml"),
+              ("printf %s " + $script + " | base64 -d > /opt/alosm/deploy-staging.sh"),
+              "chmod 700 /opt/alosm/deploy-staging.sh",
+              ($run_env + " bash /opt/alosm/deploy-staging.sh")
             ]}')"
 
           command_id="$(aws ssm send-command \
             --instance-ids "$EC2_INSTANCE_ID" \
             --document-name AWS-RunShellScript \
-            --comment "P-160 staging deploy ${GITHUB_SHA}" \
+            --comment "ViOla staging deploy ${GITHUB_SHA}" \
             --parameters "$parameters" \
             --query 'Command.CommandId' \
             --output text)"

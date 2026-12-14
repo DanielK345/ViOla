@@ -1,0 +1,32 @@
+# PUBLIC_HOSTNAME là tên miền công khai (ví dụ staging.example.com): Caddy tự xin và gia hạn chứng chỉ.
+# Đặt PUBLIC_HOSTNAME=:80 để chạy HTTP thuần khi chưa có tên miền. Lưu ý: trình duyệt chỉ cho dùng
+# microphone trên HTTPS (hoặc localhost), nên cuộc gọi giọng nói cần tên miền thật.
+{$PUBLIC_HOSTNAME::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "microphone=(self), camera=(), geolocation=()"
+		-Server
+	}
+
+	# API, hàng chờ tổng đài (SSE) và health đi thẳng tới backend. flush_interval -1 để SSE không bị đệm.
+	@backend path /api/* /health /ready
+	handle @backend {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+
+	# Tài nguyên có hash trong tên file: cache dài hạn.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# SPA: mọi đường dẫn khác trả về index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

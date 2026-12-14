@@ -280,7 +280,7 @@ và gate nhiều instance hoàn tất.
 
 Quy ước: **một chỉ số chưa đo không phải là một chỉ số đạt.** Mỗi con số dưới đây ghi nguồn và cỡ mẫu; số đo ở các điều kiện khác nhau không được gộp lại.
 
-### 1. Chất lượng mã nguồn (đo trên repo này, 2026-12-14)
+### 1. Chất lượng mã nguồn
 
 | Chỉ số | Giá trị | Ghi chú |
 |---|---:|---|

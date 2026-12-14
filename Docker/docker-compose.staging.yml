@@ -1,60 +1,65 @@
-name: p160-staging
+# Stack chạy trên một máy EC2: backend, voice worker và web (Caddy + frontend).
+# Triển khai bằng scripts/deploy-staging.sh; xem docs/DEPLOY_AWS.md.
+#
+# Biến thay thế (đọc từ file .env cạnh file compose, do deploy script ghi):
+#   IMAGE_NAME       registry và repo của image, ví dụ ghcr.io/<org>/<repo>
+#   IMAGE_TAG        thẻ image (SHA của commit); đổi thẻ này để rollback
+#   PUBLIC_HOSTNAME  tên miền công khai cho Caddy
+#   DEPLOY_DIR       thư mục chứa .env.production trên máy (mặc định /opt/alosm)
+name: alosm
+
+x-app-env: &app-env
+  env_file:
+    - ${DEPLOY_DIR:-/opt/alosm}/.env.production
 
 services:
   backend:
-    image: ghcr.io/ai20k-build-phase-cohort-3/p-160:development
+    image: ${IMAGE_NAME}:${IMAGE_TAG}
+    <<: *app-env
     restart: unless-stopped
-    env_file:
-      - /opt/p160-staging/.env.production
-    volumes:
-      - app-data:/app/data
-      - /opt/p160-staging/google-service-account.json:/run/secrets/google-service-account.json:ro
     expose:
       - "8000"
-    user: root
+    volumes:
+      - app-data:/app/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 20s
 
   voice-worker:
-    image: ghcr.io/ai20k-build-phase-cohort-3/p-160:development
-    command: ["python", "-m", "src.voice_agent.server", "dev"]
+    image: ${IMAGE_NAME}:${IMAGE_TAG}
+    command: ["python", "-m", "src.voice_agent.server", "start"]
+    <<: *app-env
     restart: unless-stopped
-    env_file:
-      - /opt/p160-staging/.env.production
     volumes:
       - app-data:/app/data
-      - /opt/p160-staging/google-service-account.json:/run/secrets/google-service-account.json:ro
+    # Worker RTC lắng nghe cổng 8081 ở chế độ `start`, không phải cổng 8000 của image.
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on:
       backend:
         condition: service_healthy
 
-  frontend:
-    image: ghcr.io/ai20k-build-phase-cohort-3/p-160:frontend-development
+  web:
+    image: ${IMAGE_NAME}:web-${IMAGE_TAG}
     restart: unless-stopped
-    expose:
-      - "80"
-    depends_on:
-      backend:
-        condition: service_healthy
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:-:80}
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      frontend:
-        condition: service_started
+      backend:
+        condition: service_healthy
 
 volumes:
   app-data:
