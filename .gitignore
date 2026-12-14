@@ -120,3 +120,6 @@ infra/maps/nominatim/data/
 
 # Local manual-review screenshots and notes are evidence artifacts, not source.
 test_cases/
+
+# Temporary directory left by an interrupted `git filter-branch`; never commit it.
+.git-rewrite/
