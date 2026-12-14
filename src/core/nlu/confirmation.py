@@ -215,3 +215,27 @@ def is_booking_abandonment_request(value: str) -> bool:
             "khong muon dat xe nua",
         )
     )
+
+
+_RETURN_CUES = re.compile(
+    r"(không|khỏi|đừng|thôi|hủy|huỷ|bỏ)\s+(cần\s+)?(chuyển|nối|gọi)?\s*(cho\s+)?(tổng\s*đài|nhân\s*viên|người)"
+    r"|(hủy|huỷ|bỏ|dừng)\s+(việc\s+|yêu\s+cầu\s+)?(chuyển|nối)"
+    r"|(không|khỏi|đừng)\s+(cần\s+)?(chuyển|nối)\s+(nữa|đâu)"
+    r"|quay\s+(lại|về)\s+(với\s+)?(trợ\s*lý|bạn|em|ai|máy)"
+    r"|(tôi|mình|em|anh|chị)\s+(tự|sẽ\s+tự)\s+(đặt|làm)"
+    r"|(tiếp\s+tục|đặt\s+tiếp|làm\s+tiếp)\s*(đặt\s+xe|việc|nhé|đi)?",
+)
+_HOLD_CUES = re.compile(r"(giữ|chờ|đợi)\s+(máy|tổng\s*đài|nhân\s*viên)|đang\s+chờ|còn\s+(chờ|đợi)")
+
+
+def asks_to_return_to_assistant(utterance: str) -> bool:
+    """While waiting for an operator, does the customer want the assistant back?
+
+    Deliberately about the *waiting*: "không cần tổng đài nữa", "tôi tự đặt",
+    "quay lại trợ lý". A customer who is only asking how long it will take, or
+    saying "chờ" to be told to hold, is not leaving the queue.
+    """
+    text = unicodedata.normalize("NFC", utterance).casefold()
+    if _HOLD_CUES.search(text) and not _RETURN_CUES.search(text):
+        return False
+    return bool(_RETURN_CUES.search(text))

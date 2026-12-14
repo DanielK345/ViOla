@@ -10,6 +10,7 @@ from enum import StrEnum
 from src.core.engine.domain import (
     AddressCandidate,
     CallSnapshot,
+    CallStatus,
     Intent,
     ScheduleKind,
     SlotKind,
@@ -38,6 +39,30 @@ _ASK_FOR_SLOT = {
     SlotKind.PICKUP: ActionKind.ASK_PICKUP,
     SlotKind.DESTINATION: ActionKind.ASK_DESTINATION,
 }
+
+
+def resting_status(action: NextAction) -> CallStatus:
+    """The status a call is in while ``action`` is what it is waiting on.
+
+    Only used when a call comes back from a handoff: ``_prompt_next`` sets the
+    status itself for most questions but leaves it alone for the vehicle and
+    the schedule, and a call that has just left ``HANDOFF_PENDING`` has nothing
+    to leave alone.
+    """
+    kind, slot = action.kind, action.slot
+    if kind is ActionKind.ASK_INTENT:
+        return CallStatus.COLLECTING_INTENT
+    if kind in (ActionKind.ASK_PICKUP, ActionKind.DISAMBIGUATE) and slot is SlotKind.PICKUP:
+        return CallStatus.COLLECTING_PICKUP
+    if kind in (ActionKind.ASK_DESTINATION, ActionKind.DISAMBIGUATE):
+        return CallStatus.COLLECTING_DESTINATION
+    if kind is ActionKind.CONFIRM:
+        return CallStatus.CONFIRMING_PICKUP if slot is SlotKind.PICKUP else CallStatus.CONFIRMING_DESTINATION
+    if kind is ActionKind.ASK_SCHEDULE:
+        return CallStatus.COLLECTING_SCHEDULE
+    if kind is ActionKind.READY:
+        return CallStatus.READY_TO_BOOK
+    return CallStatus.CONFIRMING_DESTINATION
 
 
 def next_action(snapshot: CallSnapshot) -> NextAction:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from src.core.engine.conversation import prompts
-from src.core.engine.conversation.flow import summarize_for_operator
+from src.core.engine.conversation.flow import next_action, resting_status, summarize_for_operator
 from src.core.engine.domain import (
     CallStatus,
     EndRequest,
@@ -141,16 +141,79 @@ class ClosingMixin:
             return False
 
         if accepts_handoff_offer(utterance):
-            await self._update(handoff_offer=None)
-            await self._escalate(offer)
+            await self._take_handoff_offer(offer)
             return True
 
-        await self._update(handoff_offer=None, clarification_attempts=0, intent_attempts=0, recognition_failures=0)
+        await self._clear_handoff_offer()
         if declines_handoff_offer(utterance):
             await self._say(prompts.HANDOFF_OFFER_DECLINED)
             await self._prompt_next()
             return True
         return False
+
+    async def _take_handoff_offer(self, offer: HandoffReason) -> None:
+        await self._update(handoff_offer=None)
+        await self._escalate(offer)
+
+    async def _clear_handoff_offer(self) -> None:
+        await self._update(handoff_offer=None, clarification_attempts=0, intent_attempts=0, recognition_failures=0)
+
+    async def answer_handoff_offer(self, accept: bool) -> bool:
+        """The "Chuyển" and "Thử lại" buttons: the same answers as saying yes or no.
+
+        False when there is no offer on the table — a stale button, or a second
+        tap — so the caller can tell the customer instead of doing nothing.
+        """
+        async with self._lock:
+            offer = self._snapshot.handoff_offer
+            if offer is None or not self._accepting_commands:
+                return False
+            await self._append(TranscriptRole.CUSTOMER, prompts.CHOSE_HANDOFF if accept else prompts.CHOSE_RETRY)
+            if accept:
+                await self._take_handoff_offer(offer)
+                return True
+            await self._clear_handoff_offer()
+            await self._say(prompts.HANDOFF_OFFER_DECLINED)
+            await self._prompt_next()
+            return True
+
+    async def resume_from_handoff(self) -> bool:
+        """The "Quay lại trợ lý" button."""
+        async with self._lock:
+            return await self._resume_from_handoff()
+
+    async def _resume_from_handoff(self) -> bool:
+        """Leave the operator queue and carry on with the booking where it stood.
+
+        Only while the call is *waiting*. Once an operator has accepted, the
+        conversation is theirs and the customer cannot take it back from here;
+        the queue is asked first and has the last word, because an operator may
+        accept in the moment between the tap and the check.
+        """
+        if self._snapshot.status is not CallStatus.HANDOFF_PENDING:
+            return False
+        if self._cancel_handoff is None:
+            await self._say(prompts.RESUME_UNAVAILABLE)
+            return True
+        try:
+            released = await self._cancel_handoff()
+        except Exception:  # the queue is a remote dependency; never leave the customer in silence
+            logger.exception("could not cancel the pending handoff")
+            await self._say(prompts.RESUME_UNAVAILABLE)
+            return True
+        if not released:
+            await self._say(prompts.RESUME_TAKEN)
+            return True
+
+        await self._clear_handoff_offer()
+        await self._update(
+            status=resting_status(next_action(self._snapshot)),
+            handoff_reason=None,
+            end_request=EndRequest.NONE,
+        )
+        await self._say(prompts.RESUMED_FROM_HANDOFF)
+        await self._prompt_next()
+        return True
 
     async def _closing_request(self, trimmed: str, confidence: float | None) -> bool:
         """The only turns a completed call still answers.

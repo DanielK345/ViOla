@@ -121,6 +121,13 @@ HANDOFF_OFFER = (
 #: The offer heard badly. Re-asked, never counted as another failure.
 HANDOFF_OFFER_REASK = "Dạ em nghe chưa rõ. Anh chị có muốn em chuyển cho tổng đài viên không ạ?"
 HANDOFF_OFFER_DECLINED = "Dạ vâng, mình thử lại nhé."
+#: What the transcript shows for the two buttons, as the spoken answers would.
+CHOSE_HANDOFF = "Tôi muốn chuyển cho tổng đài viên."
+CHOSE_RETRY = "Tôi muốn thử lại."
+#: The customer went back to the assistant while waiting for an operator.
+RESUMED_FROM_HANDOFF = "Dạ vâng, em đã hủy yêu cầu chuyển tổng đài. Mình tiếp tục nhé."
+RESUME_TAKEN = "Dạ tổng đài viên đã nhận cuộc gọi của anh chị rồi nên em không hủy được ạ."
+RESUME_UNAVAILABLE = "Dạ em chưa hủy được yêu cầu chuyển tổng đài lúc này, anh chị thử lại giúp em ạ."
 
 HANDOFF_STARTING = "Đang chuyển cuộc gọi cho tổng đài viên."
 #: Said the moment the customer asks for a human, before the queue write.

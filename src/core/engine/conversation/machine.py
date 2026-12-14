@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from src.core.engine.conversation.contracts import (
     ConversationConfig,
@@ -51,7 +51,11 @@ from src.core.engine.domain import (
 from src.core.engine.guardrails import InjectionScanner, is_out_of_scope
 from src.core.nlu.barge_in import is_barge_in_only
 from src.core.nlu.closing import detect_cancel_ride_request, detect_end_call_request, detect_repeat_request
-from src.core.nlu.confirmation import has_additional_driver_request, is_plain_acceptance
+from src.core.nlu.confirmation import (
+    asks_to_return_to_assistant,
+    has_additional_driver_request,
+    is_plain_acceptance,
+)
 from src.core.nlu.intent import classify_intent, detect_handoff_request, detect_self_introduction_request
 
 from . import prompts
@@ -86,7 +90,12 @@ class ConversationMachine(
         now_ms: Callable[[], int] | None = None,
         snapshot: CallSnapshot | None = None,
         transcript: list[TranscriptEntry] | None = None,
+        # Takes a customer back out of the operator queue. Returns False when
+        # that is no longer possible (an operator has the call). Absent where
+        # there is no queue to leave, in which case coming back is refused.
+        cancel_handoff: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
+        self._cancel_handoff = cancel_handoff
         self._tools = tools
         # Reading a turn is the only place a model may participate; deciding
         # what happens next never is.
@@ -240,6 +249,14 @@ class ConversationMachine(
                 # A handed-off call keeps blocking everything: an operator owns
                 # the conversation, and AloSM must not talk over them.
                 if self._handed_off:
+                    # The one thing a customer can still do on their own is
+                    # leave the queue, and only while nobody has picked up.
+                    if (
+                        self._snapshot.status is CallStatus.HANDOFF_PENDING
+                        and asks_to_return_to_assistant(trimmed)
+                    ):
+                        await self._append(TranscriptRole.CUSTOMER, trimmed, confidence=confidence)
+                        return await self._resume_from_handoff()
                     return False
                 return await self._closing_request(trimmed, confidence)
 
