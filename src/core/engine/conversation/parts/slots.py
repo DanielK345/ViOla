@@ -165,12 +165,12 @@ class SlotsMixin:
         if (
             reading.intent is Intent.UNKNOWN or reading.intent_confidence < self._config.intent_confidence_threshold
         ) and not (reading.pickup_text or reading.destination_text):
-            # Ask again before giving up. Every other uncertainty in this
-            # machine gets a second chance — a low recognition score has
-            # `handoff_offer_after_failures`, an ambiguous address has
-            # `max_address_clarifications` — and an unclear intent had none. A
-            # customer opening with "xin chào" was handed to an operator before
-            # AloSM had asked them anything.
+            # Ask again before suggesting a person. Every uncertainty in this
+            # machine gets the same `handoff_offer_after_failures` tries — a
+            # low recognition score, an ambiguous address, an unclear intent.
+            # An unclear intent once had none: a customer opening with "xin
+            # chào" was handed to an operator before AloSM had asked them
+            # anything.
             attempts = self._snapshot.intent_attempts + 1
             await self._update(intent_confidence=reading.intent_confidence, intent_attempts=attempts)
             if self._failures_reached(attempts):
