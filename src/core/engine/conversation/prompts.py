@@ -312,6 +312,22 @@ def vehicle_unsupported(requested: str, offered: list[str], *, ask: bool) -> str
     return f"{sentence} Anh chị chọn giúp em loại xe nào ạ?" if ask else sentence
 
 
+#: The customer cut the agent off with a bare "khoan đã". Repeating the last
+#: question over them is the wrong answer; they are about to speak.
+BARGE_IN_LISTENING = "Dạ, anh chị cứ nói ạ."
+
+
+def ask_new_places(labels: list[str]) -> str:
+    """The customer asked to change a place but did not say to what."""
+    joined = " và ".join(labels)
+    return f"Dạ, anh chị muốn đổi {joined} thành địa chỉ nào ạ?"
+
+
+def ask_new_vehicle(offered: list[str]) -> str:
+    menu = ", ".join(offered[:-1]) + f" hoặc {offered[-1]}" if len(offered) > 1 else "".join(offered)
+    return f"Dạ, anh chị muốn đổi sang loại xe nào ạ? Em đang có {menu}."
+
+
 def same_place(address: str, *, redo: str) -> str:
     """Pickup and destination resolved to one place; ``redo`` is the slot to repeat."""
     return f"Điểm đón và điểm đến đang trùng nhau tại {address}. Anh chị cho em xin lại {redo} khác ạ."

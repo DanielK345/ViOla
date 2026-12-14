@@ -18,8 +18,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from src.core.engine.domain import CallSnapshot, Intent, VehicleOption
-from src.core.nlu.address_extraction import extract_addresses, extract_contextual_correction
+from src.core.engine.domain import CallSnapshot, Intent, VehicleOption, normalize_query
+from src.core.nlu.address_extraction import (
+    extract_addresses,
+    extract_contextual_correction,
+    extract_replacement,
+)
 from src.core.nlu.affirmation import detect_affirmation
 from src.core.nlu.intent import classify_intent
 from src.core.nlu.vehicle_match import detect_vehicle
@@ -80,6 +84,16 @@ class KeywordExtractor:
                 pickup_text = contextual
             elif awaiting == "destination":
                 destination_text = contextual
+        replacement = extract_replacement(utterance)
+        if replacement and not pickup_text and not destination_text:
+            wrong, right = replacement
+            # The wrong place names the slot: "không phải Times City mà là Nội
+            # Bài" changes the destination without anyone saying "điểm đến".
+            slot = _slot_holding(snapshot, wrong) or awaiting
+            if slot == "pickup":
+                pickup_text = right
+            elif slot == "destination":
+                destination_text = right
         return Extraction(
             intent=guess.intent,
             intent_confidence=guess.confidence,
@@ -181,6 +195,26 @@ def _state_for_model(snapshot: CallSnapshot, vehicles: Sequence[VehicleOption]) 
         "awaiting_confirmation_for": _awaiting(snapshot),
         "vehicles": [{"id": vehicle.id, "label": vehicle.label, "seats": vehicle.seats} for vehicle in vehicles],
     }
+
+
+def _slot_holding(snapshot: CallSnapshot, spoken: str) -> str | None:
+    """Which slot currently holds the place the customer is naming.
+
+    Compared on the words the customer used *and* on the resolved address, since
+    "Hồ Gươm" is what they said and "Hồ Hoàn Kiếm, Đinh Tiên Hoàng" is what is
+    stored. A name that fits both slots is ambiguous and decides nothing.
+    """
+    target = normalize_query(spoken)
+    if not target:
+        return None
+    holders = []
+    for kind, slot in (("pickup", snapshot.pickup), ("destination", snapshot.destination)):
+        texts = [slot.raw or ""]
+        if slot.selected is not None:
+            texts.append(slot.selected.display_address)
+        if any(target in normalize_query(text) or (normalize_query(text) and normalize_query(text) in target) for text in texts):
+            holders.append(kind)
+    return holders[0] if len(holders) == 1 else None
 
 
 def _awaiting(snapshot: CallSnapshot) -> str | None:

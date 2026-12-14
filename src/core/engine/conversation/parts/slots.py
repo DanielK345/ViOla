@@ -19,13 +19,14 @@ from src.core.engine.domain import (
     Intent,
     SlotKind,
     TranscriptRole,
+    VehicleOption,
     reject_slot,
 )
 from src.core.engine.domain.tools import (
     SearchAddressInput,
     SearchAddressOutput,
 )
-from src.core.nlu.address_extraction import address_or_none
+from src.core.nlu.address_extraction import address_or_none, detect_change_requests
 
 logger = logging.getLogger("alosm.engine")
 
@@ -178,6 +179,46 @@ class SlotsMixin:
                 return False
 
         return await self._reject_same_place([slot for slot, _ in wanted])
+
+    async def _ask_replacement(self, utterance: str, reading: Extraction, vehicles: list[VehicleOption]) -> bool:
+        """"Đổi điểm đón" with no new place: ask for it, don't repeat the old offer.
+
+        Before this, the turn named nothing the extractor could use, so the
+        machine fell through to re-reading the quote — and the customer who had
+        just said they wanted something different heard the same thing again.
+        Only the slots asked about are cleared, so everything else they agreed to
+        stays agreed. A turn that carries the new value is not handled here.
+        """
+        if self._snapshot.intent is Intent.UNKNOWN or reading.pickup_text or reading.destination_text:
+            return False
+        requested = detect_change_requests(utterance)
+        if not requested:
+            return False
+
+        if "vehicle" in requested and reading.vehicle_id:
+            # "đổi điểm đến và đổi xe sang 7 chỗ": the car is named, so apply it
+            # and carry on asking about the place.
+            await self._update(vehicle_id=reading.vehicle_id)
+            requested.remove("vehicle")
+        if not requested:
+            return False
+
+        places = [kind for kind in requested if kind != "vehicle"]
+        if not places:
+            offered = [vehicle.label[:1].lower() + vehicle.label[1:] for vehicle in vehicles]
+            await self._say(prompts.ask_new_vehicle(offered))
+            return True
+
+        slots = [SlotKind.PICKUP if kind == "pickup" else SlotKind.DESTINATION for kind in places]
+        for slot in slots:
+            await self._set_slot(slot, AddressSlot())
+        await self._update(
+            status=CallStatus.COLLECTING_PICKUP if slots[0] is SlotKind.PICKUP else CallStatus.COLLECTING_DESTINATION,
+            clarification_attempts=0,
+        )
+        labels = ["điểm đón" if slot is SlotKind.PICKUP else "điểm đến" for slot in slots]
+        await self._say(prompts.ask_new_places(labels))
+        return True
 
     async def _reject_same_place(self, changed: list[SlotKind]) -> bool:
         """Refuse a trip that starts and ends in the same place.

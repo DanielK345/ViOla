@@ -48,6 +48,7 @@ from src.core.engine.domain import (
     redact_text,
 )
 from src.core.engine.guardrails import InjectionScanner, is_out_of_scope
+from src.core.nlu.barge_in import is_barge_in_only
 from src.core.nlu.closing import detect_cancel_ride_request, detect_end_call_request, detect_repeat_request
 from src.core.nlu.confirmation import has_additional_driver_request
 from src.core.nlu.intent import classify_intent, detect_handoff_request, detect_self_introduction_request
@@ -299,6 +300,13 @@ class ConversationMachine(
                 if await self._resolve_end_request(trimmed):
                     return True
 
+            # "Khoan đã" and nothing else: the customer stopped the agent and is
+            # about to speak. Answering with the last question again would talk
+            # over them; one short acknowledgement, no recognition failure.
+            if is_barge_in_only(trimmed):
+                await self._say(prompts.BARGE_IN_LISTENING)
+                return True
+
             # "Kết thúc cuộc gọi" and — before a ride exists — "hủy chuyến"
             # are the same request: stop here. Neither is obeyed on the spot.
             # Hanging up is one-way (the socket closes, the log is written, a
@@ -374,6 +382,10 @@ class ConversationMachine(
             # behaviour re-asked the same question and left the customer to
             # guess that the car they named was refused.
             if await self._reject_unsupported_vehicle(trimmed, reading, vehicles):
+                return True
+
+            # "Đổi điểm đón" with no place named: ask for it.
+            if await self._ask_replacement(trimmed, reading, vehicles):
                 return True
 
             # Answer the question that was actually asked, before mining the

@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from src.core.nlu.barge_in import strip_barge_in_opener
+
 
 @dataclass(frozen=True, slots=True)
 class ExtractedAddresses:
@@ -49,14 +51,16 @@ _PICKUP_PHRASE = re.compile(
 )
 
 
-_PICKUP_CORRECTION = re.compile(
-    r"\b(?:đổi\s+)?điểm\s+đón(?:\s+mới)?\s+(?:là|sang|thành|ở)\s+(.+)$",
-    re.IGNORECASE,
-)
-
-
-_DESTINATION_CORRECTION = re.compile(
-    r"\b(?:đổi\s+)?điểm\s+đến(?:\s+mới)?\s+(?:là|sang|thành|ở)\s+(.+)$",
+#: "điểm đón là A", "đổi điểm đến sang B", in any number and any order.
+#:
+#: One pattern finds every label and the text between two labels is that
+#: label's value. The two single-label patterns this replaces each ran to the
+#: end of the sentence, so "đổi điểm đón thành A và điểm đến thành B" gave the
+#: pickup the value "A và điểm đến thành B" — and the geocoder, handed B inside
+#: it, moved the pickup to the destination.
+_PLACE_LABEL = re.compile(
+    r"\b(?:(?:đổi|sửa|chuyển)\s+)?(?P<kind>điểm\s+(?:đón|đi|đến)|nơi\s+(?:đón|đến)|đích\s+đến)"
+    r"(?:\s+mới)?\s+(?:là|sang|thành|ở|tại)\b",
     re.IGNORECASE,
 )
 
@@ -98,13 +102,18 @@ _LEAD_WORDS = frozenset(
         "từ",
         "đặt",
         "xe",
+        "giúp",
+        "giùm",
+        "nhé",
+        "nha",
     }
 )
 
 
-#: Trailing Vietnamese politeness particles ("… Keangnam nhé ạ").
+#: Trailing Vietnamese politeness particles ("… Keangnam nhé ạ") and the
+#: connective left dangling where a second request was cut off ("… Bạch Mai và").
 _TRAILING_PARTICLE = re.compile(
-    r"(?:\s+(?:nhé|nha|nhá|ạ|à|với|luôn|giúp tôi|giùm tôi|đi))\s*[.,!?]*$",
+    r"(?:\s+(?:nhé|nha|nhá|ạ|à|với|luôn|giúp tôi|giùm tôi|đi|và|rồi|còn|xong))\s*[.,!?]*$",
     re.IGNORECASE,
 )
 
@@ -112,10 +121,42 @@ _TRAILING_PARTICLE = re.compile(
 _TRAILING_PUNCTUATION = re.compile(r"[.,!?]+$")
 
 #: "… Hồ Gươm bằng xe bốn chỗ" - the vehicle belongs to the vehicle slot, not the address.
-_TRAILING_VEHICLE = re.compile(r"\s+(?:bằng|với|dùng|đi bằng)\s+(?:xe|ô tô|oto)\b.*$", re.IGNORECASE)
+#:
+#: Three shapes: the preposition form ("bằng xe …", "bằng 4 seater"), the
+#: trailing apposition after a comma (", 4 seater", ", xe 7 chỗ"), and the
+#: English seat word. The comma is required for the bare form so that a place
+#: with a number in its own name ("Ngõ 4 chỗ cũ") is not cut.
+_SEAT_COUNT = r"(?:\d+|bốn|bảy|năm|sáu|four|five|six|seven)"
+_TRAILING_VEHICLE = re.compile(
+    r"\s+(?:bằng|với|dùng|đi bằng)\s+(?:(?:xe|ô tô|oto|taxi)\b|" + _SEAT_COUNT + r"[\s-]*(?:chỗ|seater|seats?)\b).*$"
+    r"|\s*,\s*(?:xe\s+|loại\s+xe\s+)?" + _SEAT_COUNT + r"[\s-]*(?:chỗ|seater|seats?)\b.*$",
+    re.IGNORECASE,
+)
+
+#: What a customer says after the place when they are *correcting*, not naming:
+#: "Bạch Mai thay vì Hồ Gươm", "Nội Bài và đổi xe sang 7 chỗ". Everything from
+#: the marker on is another thought, and left in it was sent to the geocoder as
+#: part of the address — so "đổi điểm đón thành A và điểm đến thành B" resolved
+#: the pickup to B.
+_TRAILING_CLAUSE = re.compile(
+    r"\s+(?:thay vì|chứ không phải|chứ không|không phải là|không phải)\b.*$"
+    r"|\s*[,;]?\s+(?:và|rồi|còn|xong)\s+(?:đổi|chuyển|sửa|chọn|lấy|điểm|nơi|đích|xe|loại)\b.*$"
+    r"|\s*,\s*(?:điểm|nơi|đích)\s+(?:đón|đi|đến|đích)\b.*$"
+    r"|\s+(?:điểm|nơi|đích)\s+(?:đón|đi|đến)\b.*$",
+    re.IGNORECASE,
+)
 
 #: Hesitation sounds a speech recogniser transcribes ("đi từ, ừm, VinUni").
-_SPOKEN_FILLER = re.compile(r"(?:^|(?<=[\s,]))(?:ờ|ừm|ừ|ơ|ê|hmm|ờm)(?=[\s,.]|$)[,.]?", re.IGNORECASE)
+#:
+#: Elongated forms are the common ones in real speech ("uhhhh", "ờờờ"), and the
+#: English "uh/um/uhm" turns up because many customers code-switch. Whole tokens
+#: only (the lookarounds), so "Umbrella Coffee" and "Êm Ái" keep their names.
+_SPOKEN_FILLER = re.compile(
+    r"(?:^|(?<=[\s,]))(?:ờ+m*|ừ+m*|ơ+|ê+|ưm+|ậm+|hừm+|h?m{2,}|hmm+|u+h+m*|u+m+|e+r+m*|e+h+|a+h+m*)(?=[\s,.]|$)[,.]?",
+    re.IGNORECASE,
+)
+#: "đến ... uh ... Times City": the pause the recogniser writes as dots.
+_ELLIPSIS = re.compile(r"\.{2,}|…")
 _COMMA_AFTER_LEAD = re.compile(r"\b(từ|đến|tới|về)\s*,\s*", re.IGNORECASE)
 
 
@@ -167,20 +208,52 @@ def address_or_none(value: str) -> str | None:
 
 def _clean_spoken(utterance: str) -> str:
     """Whitespace, hesitation sounds and the comma a pause leaves after "từ"."""
-    text = _SPOKEN_FILLER.sub(" ", utterance)
+    text = _ELLIPSIS.sub(" ", utterance)
+    text = _SPOKEN_FILLER.sub(" ", text)
+    # Removing a filler between two commas leaves ", ,"; one comma is the pause.
+    text = re.sub(r"(?:\s*,){2,}", ",", text)
     text = _COMMA_AFTER_LEAD.sub(r"\1 ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
+    return strip_barge_in_opener(text)
 
 
 def _trim_tail(value: str) -> str:
     # A semicolon ends the address; what follows ("; đặt giúp tôi") is another request.
     result = _TRAILING_PUNCTUATION.sub("", value.split(";")[0].strip())
     result = _TRAILING_VEHICLE.sub("", result).strip()
+    result = _TRAILING_CLAUSE.sub("", result).strip()
+    result = _TRAILING_VEHICLE.sub("", result).strip()
     while True:
         stripped = _TRAILING_PARTICLE.sub("", result).strip()
         if stripped == result:
             return result
         result = stripped
+
+
+def _labelled_places(cleaned: str) -> ExtractedAddresses | None:
+    """Every ``điểm đón …`` / ``điểm đến …`` in the turn, each with its own value.
+
+    ``None`` when the turn carries no label, so the looser readings still get a
+    chance. A label whose value is empty or a vehicle phrase contributes
+    nothing rather than a guess; when the same label appears twice the later
+    one wins, because that is how a spoken self-correction reads.
+    """
+    labels = list(_PLACE_LABEL.finditer(cleaned))
+    if not labels:
+        return None
+
+    pickup: str | None = None
+    destination: str | None = None
+    for index, label in enumerate(labels):
+        stop = labels[index + 1].start() if index + 1 < len(labels) else len(cleaned)
+        value = address_or_none(cleaned[label.end() : stop].strip(" ,;"))
+        if value is None:
+            continue
+        if re.match(r"điểm\s+(?:đón|đi)|nơi\s+đón", label.group("kind"), re.IGNORECASE):
+            pickup = value
+        else:
+            destination = value
+    return ExtractedAddresses(pickup, destination)
 
 
 def extract_addresses(utterance: str) -> ExtractedAddresses:
@@ -202,13 +275,9 @@ def extract_addresses(utterance: str) -> ExtractedAddresses:
     if phrase:
         return ExtractedAddresses(address_or_none(phrase.group(1)), address_or_none(phrase.group(2)))
 
-    pickup_correction = _PICKUP_CORRECTION.search(cleaned)
-    if pickup_correction:
-        return ExtractedAddresses(address_or_none(pickup_correction.group(1)), None)
-
-    destination_correction = _DESTINATION_CORRECTION.search(cleaned)
-    if destination_correction:
-        return ExtractedAddresses(None, address_or_none(destination_correction.group(1)))
+    labelled = _labelled_places(cleaned)
+    if labelled is not None:
+        return labelled
 
     destination_only = _DESTINATION_ONLY.search(cleaned)
     if destination_only:
@@ -238,3 +307,53 @@ def extract_contextual_correction(utterance: str) -> str | None:
     cleaned = re.sub(r"\s+", " ", utterance).strip()
     match = _CONTEXTUAL_CORRECTION.search(cleaned)
     return address_or_none(match.group(1)) if match else None
+
+
+#: "đổi điểm đón", "sửa lại điểm đến giúp tôi", "đổi loại xe" — asking to change
+#: something without saying to what. Returned as slot names so the machine can
+#: ask for the new value instead of repeating the old offer back.
+_CHANGE_REQUEST = re.compile(
+    r"\b(?:đổi|sửa|thay|chỉnh|chọn\s+lại)(?:\s+lại)?\s+(?:cái\s+|lại\s+)?"
+    r"(?P<what>điểm\s+(?:đón|đi|đến)|nơi\s+(?:đón|đến)|đích\s+đến|(?:loại\s+)?xe\b)",
+    re.IGNORECASE,
+)
+
+
+def detect_change_requests(utterance: str) -> list[str]:
+    """Which of ``pickup`` / ``destination`` / ``vehicle`` the customer wants changed.
+
+    Order is the order they were said. Empty when the turn asks for no change.
+    The caller decides what to do when the turn also *carries* a new value:
+    this function only reports what was asked about.
+    """
+    cleaned = _clean_spoken(utterance)
+    found: list[str] = []
+    for match in _CHANGE_REQUEST.finditer(cleaned):
+        what = re.sub(r"\s+", " ", match.group("what").lower())
+        if what.startswith("điểm đến") or what in {"nơi đến", "đích đến"}:
+            kind = "destination"
+        elif what.startswith(("điểm đón", "điểm đi", "nơi đón")):
+            kind = "pickup"
+        else:
+            kind = "vehicle"
+        if kind not in found:
+            found.append(kind)
+    return found
+
+
+#: "không phải Times City mà là Nội Bài" — names both the wrong place and the
+#: right one. The wrong one tells us *which* slot, so the customer need not say
+#: "điểm đến" at all.
+_REPLACEMENT = re.compile(
+    r"\b(?:chứ\s+)?không\s+phải\s+(?P<old>.+?)\s*,?\s+mà\s+(?:là|ở|tại)\s+(?P<new>.+)$",
+    re.IGNORECASE,
+)
+
+
+def extract_replacement(utterance: str) -> tuple[str, str] | None:
+    """``(wrong, right)`` from "không phải A mà là B", or ``None``."""
+    match = _REPLACEMENT.search(_clean_spoken(utterance))
+    if match is None:
+        return None
+    old, new = address_or_none(match.group("old")), address_or_none(match.group("new"))
+    return (old, new) if old and new else None
