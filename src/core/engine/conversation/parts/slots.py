@@ -10,7 +10,7 @@ from src.core.engine.conversation.contracts import (
     _AWAITING_SLOT,
 )
 from src.core.engine.conversation.extraction import Extraction
-from src.core.engine.conversation.flow import is_same_place
+from src.core.engine.conversation.flow import ActionKind, is_same_place, next_action
 from src.core.engine.domain import (
     AddressSlot,
     CallStatus,
@@ -27,6 +27,7 @@ from src.core.engine.domain.tools import (
     SearchAddressOutput,
 )
 from src.core.nlu.address_extraction import address_or_none, detect_change_requests
+from src.core.nlu.candidate_choice import choose_among
 
 logger = logging.getLogger("alosm.engine")
 
@@ -95,6 +96,49 @@ class SlotsMixin:
         else:
             await self._reject_slot(awaiting)
         return True
+
+    async def _answer_disambiguation(self, utterance: str, reading: Extraction) -> bool:
+        """A spoken pick among the addresses just read out.
+
+        "Tòa B", "cái thứ hai", "không phải cái đầu" all select; "không phải
+        cái nào" empties the slot and asks for something more specific. Anything
+        the chooser cannot read with certainty is *not* consumed, so the
+        ordinary path re-reads the options — and counts it, because a pickup is
+        booking-critical and a guess is worse than asking again.
+
+        A turn that names a new place ("từ …", "đến …") is a correction, not an
+        answer, and goes on to the slot-filling path untouched.
+        """
+        action = next_action(self._snapshot)
+        if action.kind is not ActionKind.DISAMBIGUATE or action.slot is None:
+            return False
+        if reading.pickup_text or reading.destination_text:
+            return False
+
+        slot = action.slot
+        current = self._slot(slot)
+        choice = choose_among(utterance, [c.display_address for c in current.candidates])
+
+        if choice.index is not None:
+            selected = current.candidates[choice.index]
+            await self._set_slot(slot, current.model_copy(update={"selected": selected, "confirmed": False}))
+            # A resolved question is progress; the next ambiguity starts clean.
+            await self._update(clarification_attempts=0)
+            if await self._reject_same_place([slot]):
+                return True
+            await self._prompt_next()
+            return True
+
+        if choice.none_of_them:
+            await self._set_slot(slot, AddressSlot())
+            await self._update(
+                status=CallStatus.COLLECTING_PICKUP if slot is SlotKind.PICKUP else CallStatus.COLLECTING_DESTINATION
+            )
+            await self._say(
+                prompts.ASK_MORE_SPECIFIC_PICKUP if slot is SlotKind.PICKUP else prompts.ASK_MORE_SPECIFIC_DESTINATION
+            )
+            return True
+        return False
 
     async def _ensure_intent(self, reading: Extraction) -> bool:
         """Returns False when the turn was escalated instead of classified."""

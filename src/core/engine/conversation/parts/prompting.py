@@ -60,7 +60,7 @@ class PromptingMixin:
                 await self._escalate(HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED)
                 return
             options = [c.display_address for c in self._slot(action.slot).candidates]
-            await self._say(prompts.disambiguate(options))
+            await self._say(prompts.disambiguate(options, retry=self._snapshot.clarification_attempts > 1))
             return
 
         if action.kind is ActionKind.CONFIRM and action.slot is not None:

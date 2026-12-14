@@ -385,6 +385,11 @@ class ConversationMachine(
             if await self._answer_confirmation(reading):
                 return True
 
+            # "Tòa B", "cái thứ hai": a spoken pick among the addresses just
+            # read out. Without it only the on-screen buttons could answer.
+            if await self._answer_disambiguation(trimmed, reading):
+                return True
+
             # A car the menu does not carry is answered, not ignored: the old
             # behaviour re-asked the same question and left the customer to
             # guess that the car they named was refused.

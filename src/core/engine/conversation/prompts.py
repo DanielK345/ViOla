@@ -217,9 +217,28 @@ CONFIRMED_SHORT = "Đúng rồi."
 REJECTED_SHORT = "Chưa đúng, tôi muốn sửa lại."
 
 
-def disambiguate(options: list[str]) -> str:
-    joined = ", hay ".join(options)
-    return f"Em tìm thấy vài địa chỉ gần giống: {joined}. Anh chị chọn giúp em ạ."
+#: Said aloud, so the options carry numbers the customer can answer with.
+#: Before this the machine read "A, hay B" and nothing but the on-screen buttons
+#: could answer — a voice-only caller said "tòa B" and was asked again.
+_SPOKEN_ORDINALS = ("thứ nhất", "thứ hai", "thứ ba")
+_MAX_SPOKEN_OPTIONS = len(_SPOKEN_ORDINALS)
+
+
+def disambiguate(options: list[str], *, retry: bool = False) -> str:
+    """Read the candidate addresses, numbered, and say how to answer.
+
+    At most three are read: a longer list is not something a caller can hold in
+    their head, and the rest are still on screen and still reachable by name.
+    """
+    read = options[:_MAX_SPOKEN_OPTIONS]
+    listed = " ".join(f"{_SPOKEN_ORDINALS[i].capitalize()}, {option}." for i, option in enumerate(read))
+    lead = "Em chưa rõ anh chị chọn địa chỉ nào ạ." if retry else "Em tìm thấy vài địa chỉ gần giống."
+    ask = "Anh chị chọn thứ mấy, hoặc nói rõ tên giúp em ạ."
+    return f"{lead} {listed} {ask}"
+
+
+ASK_MORE_SPECIFIC_PICKUP = "Dạ, anh chị cho em xin điểm đón cụ thể hơn, gồm số nhà, tên đường và quận ạ."
+ASK_MORE_SPECIFIC_DESTINATION = "Dạ, anh chị cho em xin điểm đến cụ thể hơn, gồm số nhà, tên đường và quận ạ."
 
 
 def address_not_found(raw: str) -> str:
