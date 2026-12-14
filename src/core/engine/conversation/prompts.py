@@ -343,6 +343,34 @@ def vehicle_unsupported(requested: str, offered: list[str], *, ask: bool) -> str
     return f"{sentence} Anh chị chọn giúp em loại xe nào ạ?" if ask else sentence
 
 
+def vehicle_menu(offered: list[str]) -> str:
+    menu = ", ".join(offered[:-1]) + f" và {offered[-1]}" if len(offered) > 1 else "".join(offered)
+    return f"Dạ AloSM đang có {menu} ạ."
+
+
+def vehicle_available(label: str) -> str:
+    return f"Dạ có {_vehicle_phrase(label)} ạ."
+
+
+def fare_for_vehicles(quotes: list[tuple[str, str]]) -> str:
+    """``[("Xe 4 chỗ", "61.000 ₫"), ...]`` -> one sentence the caller can follow."""
+    parts = [f"{_vehicle_phrase(label)} khoảng {amount}" for label, amount in quotes]
+    return "Dạ, " + ", ".join(parts) + " ạ."
+
+
+PRICE_NEEDS_ROUTE = "Dạ em báo giá được ngay khi có đủ điểm đón và điểm đến ạ."
+PRICE_UNAVAILABLE = "Dạ em chưa tra được giá lúc này ạ."
+ETA_UNKNOWN = "Dạ em báo thời gian xe tới ngay sau khi có báo giá ạ."
+
+
+def eta_now(minutes: int) -> str:
+    return f"Dạ xe sẽ tới đón anh chị sau khoảng {minutes} phút ạ."
+
+
+def eta_scheduled(display: str) -> str:
+    return f"Dạ xe sẽ đón anh chị vào {display} ạ."
+
+
 #: The customer cut the agent off with a bare "khoan đã". Repeating the last
 #: question over them is the wrong answer; they are about to speak.
 BARGE_IN_LISTENING = "Dạ, anh chị cứ nói ạ."

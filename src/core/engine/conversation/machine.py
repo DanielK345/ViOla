@@ -31,6 +31,7 @@ from src.core.engine.conversation.contracts import (
 from src.core.engine.conversation.parts.booking_flow import BookingMixin
 from src.core.engine.conversation.parts.closing import ClosingMixin
 from src.core.engine.conversation.parts.prompting import PromptingMixin
+from src.core.engine.conversation.parts.questions import QuestionsMixin
 from src.core.engine.conversation.parts.schedule_flow import ScheduleMixin
 from src.core.engine.conversation.parts.slots import SlotsMixin
 from src.core.engine.conversation.parts.vehicle_flow import VehicleMixin
@@ -64,6 +65,7 @@ class ConversationMachine(
     PromptingMixin,
     SlotsMixin,
     VehicleMixin,
+    QuestionsMixin,
     ScheduleMixin,
     BookingMixin,
 ):
@@ -376,6 +378,14 @@ class ConversationMachine(
 
             vehicles = (await self._tools.list_vehicles()).vehicles
             reading = await self._extractor.extract(trimmed, self._snapshot, vehicles)
+
+            # "Giá bao nhiêu", "bao lâu xe tới", "có xe 7 chỗ không": answered
+            # and asked past. First of all, because everything below would take
+            # the question for an answer: the vehicle in it chosen, the "có" in
+            # it taken for a yes to the read-back or to the fare offer, the
+            # "những" in "có những loại xe nào" for "…nhưng đón tôi cách đó".
+            if await self._answer_question(trimmed, reading, vehicles):
+                return True
 
             # The fare offer is the final confirmation question. A voice-only
             # customer must be able to accept it without pressing a button.
