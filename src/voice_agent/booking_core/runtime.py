@@ -163,20 +163,33 @@ class CoreRuntime:
     async def handle_turn(self, text: str, confidence: float | None = None) -> bool:
         """True when the engine consumed the turn; False hands it back to the LLM path."""
 
+        self._drop_stale_speech()
         try:
             return await self.machine.submit_utterance(text, confidence)
         except EngineError:
             logger.exception("engine turn failed")
             return False
 
+    def _drop_stale_speech(self) -> None:
+        """A new customer turn supersedes whatever the agent had queued to say."""
+        cancel = getattr(self.sink, "cancel_stale_speech", None)
+        if cancel is not None:
+            cancel()
+
     async def apply_command(self, command: Command) -> dict[str, object]:
         """Execute a UI command from the widget. Returns ``{"ok": bool, ...}`` for the RPC reply."""
 
         match command:
             case TextInput(text=text):
+                self._drop_stale_speech()
                 handled = await self.machine.submit_utterance(text, 1.0)
                 return {"ok": handled}
-            case TtsCancel() | SessionEnd():
+            case TtsCancel():
+                cancel = getattr(self.sink, "cancel_speech", None)
+                if cancel is not None:
+                    await cancel()
+                return {"ok": True}
+            case SessionEnd():
                 return {"ok": True}
             case SlotChoose(slot=slot, place_id=place_id):
                 return {"ok": await self.machine.choose_candidate(_SLOTS[slot], place_id)}

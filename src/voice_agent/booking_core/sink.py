@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from livekit.agents import AgentSession
 
@@ -39,11 +40,49 @@ class LiveKitSink(RecordingSink):
         self._state_store = state_store
         self._export_state = export_state
         self._publish_legacy = publish_legacy
+        #: Everything this call has asked the session to say and that may not have finished playing.
+        self._pending_speech: list[Any] = []
 
     async def speak(self, text: str, *, filler: bool = False) -> None:
         await super().speak(text, filler=filler)
         # Queue the speech; awaiting its playout would stall the turn the engine is still handling.
-        self._session.say(text, allow_interruptions=True)
+        handle = self._session.say(text, allow_interruptions=True)
+        if handle is not None:
+            self._pending_speech = [pending for pending in self._pending_speech if not pending.done()]
+            self._pending_speech.append(handle)
+
+    def cancel_stale_speech(self) -> int:
+        """Drop what the agent had queued before the customer spoke over it.
+
+        LiveKit interrupts the sentence that is *playing* when the customer
+        talks, but not the ones queued behind it. An engine turn that said two
+        things (a filler, then the answer) left the second to play after the
+        customer had already moved on — the agent finished a question the
+        customer had just answered. Called at the start of every customer turn,
+        before the engine speaks again, so only the reply to what they actually
+        said is heard. Returns how many sentences were dropped.
+        """
+        dropped = 0
+        for handle in self._pending_speech:
+            if handle.done() or getattr(handle, "interrupted", False):
+                continue
+            try:
+                handle.interrupt(force=True)
+            except RuntimeError:
+                # The one speech that cannot be interrupted (an emergency message) keeps playing.
+                continue
+            dropped += 1
+        self._pending_speech.clear()
+        return dropped
+
+    async def cancel_speech(self) -> None:
+        """The customer asked, from the screen, for the agent to stop talking (``tts.cancel``)."""
+        self.cancel_stale_speech()
+        try:
+            await self._session.interrupt(force=True)
+        except Exception:
+            # Nothing was playing, or the session is closing. Either way the goal — silence — holds.
+            logger.debug("tts.cancel: nothing to interrupt", exc_info=True)
 
     async def state_changed(self, snapshot: CallSnapshot) -> None:
         await super().state_changed(snapshot)
