@@ -122,6 +122,66 @@ _ACCEPT_ASCII = frozenset(_ascii_form(word) for word in _ACCEPT_WORDS)
 _GLUE_ASCII = frozenset(_ascii_form(word) for word in _ACCEPT_GLUE)
 
 
+def _is_whole_turn(utterance: str, accept: frozenset[str], accept_ascii: frozenset[str]) -> bool:
+    """Every word is in ``accept`` or is courtesy, and at least one is in ``accept``."""
+    if "?" in utterance:
+        return False
+    words = _WORD.findall(unicodedata.normalize("NFC", utterance).casefold())
+    if not words or len(words) > _MAX_ACCEPTANCE_WORDS:
+        return False
+
+    def known(word: str) -> str | None:
+        if word in accept:
+            return "accept"
+        if word in _ACCEPT_GLUE:
+            return "glue"
+        if word.isascii():
+            if word in accept_ascii:
+                return "accept"
+            if word in _GLUE_ASCII:
+                return "glue"
+        return None
+
+    kinds = [known(word) for word in words]
+    return None not in kinds and "accept" in kinds
+
+
+#: Said to "do you want me to transfer you?". "Có" is a plain yes *there* and
+#: nowhere else — at the fare offer it would be read as an answer to a question
+#: nobody asked — so it lives in its own set rather than in ``_ACCEPT_WORDS``.
+_HANDOFF_YES_WORDS = _ACCEPT_WORDS | frozenset(
+    {"có", "chuyển", "nối", "kết", "tổng", "đài", "viên", "nhân", "người", "thật"}
+)
+_HANDOFF_YES_ASCII = frozenset(_ascii_form(word) for word in _HANDOFF_YES_WORDS)
+
+#: "Thử lại", "để tôi nói lại": the customer wants another go. Checked before
+#: any yes, because "ừ để tôi thử lại" is a no.
+_RETRY_CUES = re.compile(
+    r"thử\s+lại|thu\s+lai|nói\s+lại|noi\s+lai|làm\s+lại|lam\s+lai|để\s+(?:em|tôi|mình)\s+(?:nói|thử)|"
+    r"de\s+(?:em|toi|minh)\s+(?:noi|thu)|không\s+cần|khong\s+can|khỏi|khoi|chưa\s+cần|chua\s+can|"
+    r"không\s+muốn|khong\s+muon"
+)
+_BARE_NO = frozenset({"không", "khong", "ko", "thôi", "thoi", "chưa", "chua", "đừng", "dung"})
+
+
+def accepts_handoff_offer(utterance: str) -> bool:
+    """A whole-turn yes to "shall I transfer you to an operator?"."""
+    if _RETRY_CUES.search(unicodedata.normalize("NFC", utterance).casefold()):
+        return False
+    return _is_whole_turn(utterance, _HANDOFF_YES_WORDS, _HANDOFF_YES_ASCII)
+
+
+def declines_handoff_offer(utterance: str) -> bool:
+    """A no, or a request to try again. Anything with real content is neither."""
+    text = unicodedata.normalize("NFC", utterance).casefold()
+    if _RETRY_CUES.search(text):
+        return True
+    words = _WORD.findall(text)
+    return bool(words) and len(words) <= _MAX_ACCEPTANCE_WORDS and any(w in _BARE_NO for w in words) and all(
+        w in _BARE_NO or w in _ACCEPT_GLUE or w in {"cần", "can", "sao", "đâu", "dau"} for w in words
+    )
+
+
 def is_plain_acceptance(utterance: str) -> bool:
     """True only when the *whole* turn is a yes to the quote.
 
@@ -137,26 +197,7 @@ def is_plain_acceptance(utterance: str) -> bool:
     has diacritics is compared as written, which is what keeps "đắt" apart from
     "đặt".
     """
-    if "?" in utterance:
-        return False
-    words = _WORD.findall(unicodedata.normalize("NFC", utterance).casefold())
-    if not words or len(words) > _MAX_ACCEPTANCE_WORDS:
-        return False
-
-    def known(word: str) -> str | None:
-        if word in _ACCEPT_WORDS:
-            return "accept"
-        if word in _ACCEPT_GLUE:
-            return "glue"
-        if word.isascii():
-            if word in _ACCEPT_ASCII:
-                return "accept"
-            if word in _GLUE_ASCII:
-                return "glue"
-        return None
-
-    kinds = [known(word) for word in words]
-    return None not in kinds and "accept" in kinds
+    return _is_whole_turn(utterance, _ACCEPT_WORDS, _ACCEPT_ASCII)
 
 
 def is_booking_abandonment_request(value: str) -> bool:

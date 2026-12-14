@@ -352,6 +352,11 @@ class CallSnapshot(Model):
     #: client ignores fields it does not declare.
     turns: int = 0
     handoff_reason: HandoffReason | None = None
+    #: The agent has *suggested* an operator and is waiting for the answer. Set
+    #: when the same request has failed more than twice; the transfer happens
+    #: only if the customer says yes. Not a status: the call stays where it was,
+    #: so a customer who declines carries on exactly where they left off.
+    handoff_offer: HandoffReason | None = None
     #: A spoken request to hang up, waiting for the yes/no that the button
     #: flow has always asked for. Defaults to ``NONE``, so a client that does
     #: not declare the field is unaffected.

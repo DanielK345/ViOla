@@ -46,6 +46,22 @@ _HANDOFF_REQUESTS = (
     "can tong dai vien",
     "can nhan vien ho tro",
     "noi chuyen voi nguoi that",
+    "noi chuyen voi nhan vien",
+    "noi chuyen voi tong dai",
+    "chuyen tong dai",
+    "chuyen cho nhan vien",
+    "chuyen cho tong dai",
+    "chuyen may cho nhan vien",
+    "goi nhan vien",
+    "goi tong dai",
+    "gap nguoi that",
+    "gap nhan vien ho tro",
+    "nguoi that",
+    "nhan vien tu van",
+    "talk to a human",
+    "talk to an agent",
+    "human agent",
+    "real person",
 )
 
 
@@ -57,6 +73,15 @@ _HANDOFF_NEGATIONS = (
     "khong can tong dai vien",
     "khong chuyen tong dai vien",
     "chua can tong dai vien",
+    "khong gap nhan vien",
+    "khong can nhan vien",
+    "khong chuyen nhan vien",
+    "khong chuyen tong dai",
+    "khong can gap nguoi that",
+    "khong phai nguoi that",
+    "khong can chuyen",
+    "khong muon gap nhan vien",
+    "khong muon noi chuyen voi nhan vien",
 )
 
 

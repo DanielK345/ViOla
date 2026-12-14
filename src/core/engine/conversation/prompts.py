@@ -110,6 +110,18 @@ FARE_LOOKUP_DOWN = "Dạ xin lỗi anh chị, hệ thống tính giá của em �
 #: over TTS, which is a different upstream and usually still alive.
 RECOGNITION_DOWN = "Dạ xin lỗi anh chị, đường truyền đang trục trặc nên em không nghe được nữa."
 
+#: Said when the same request has failed three times. A question, not a
+#: transfer: forcing a person on a customer who may just be one phrase away from
+#: success is the failure this replaces. The second sentence leaves the way back
+#: open, so "no" is never a dead end.
+HANDOFF_OFFER = (
+    "Dạ xin lỗi anh chị, em chưa xử lý được yêu cầu này. "
+    "Anh chị có muốn em chuyển cho tổng đài viên hỗ trợ không ạ? Hoặc anh chị cứ nói lại, em sẽ thử thêm."
+)
+#: The offer heard badly. Re-asked, never counted as another failure.
+HANDOFF_OFFER_REASK = "Dạ em nghe chưa rõ. Anh chị có muốn em chuyển cho tổng đài viên không ạ?"
+HANDOFF_OFFER_DECLINED = "Dạ vâng, mình thử lại nhé."
+
 HANDOFF_STARTING = "Đang chuyển cuộc gọi cho tổng đài viên."
 #: Said the moment the customer asks for a human, before the queue write.
 #: A caller who has just asked for a person and hears nothing assumes the

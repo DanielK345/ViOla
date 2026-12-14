@@ -83,8 +83,10 @@ class ConversationConfig:
 
     stt_confidence_threshold: float = 0.80
     intent_confidence_threshold: float = 0.80
-    max_recognition_failures: int = 3
-    max_address_clarifications: int = 3
+    #: How many times the *same* request may fail before the agent suggests an
+    #: operator. Three, i.e. "more than twice". The agent only suggests: the
+    #: customer decides, and a "no" starts the count again.
+    handoff_offer_after_failures: int = 3
     #: How long a lookup may run before the customer is told one is running.
     #: Not zero: with a fast provider the acknowledgement would be chatter on
     #: every turn. Not large either — silence is what it exists to prevent.

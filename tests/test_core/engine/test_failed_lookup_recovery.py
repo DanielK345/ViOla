@@ -44,13 +44,15 @@ class TestAnswerAfterAMiss:
 
         assert machine.snapshot.destination.selected is not None
 
-    async def test_every_miss_counts_and_the_cap_still_ends_the_loop(self) -> None:
+    async def test_every_miss_counts_and_the_third_suggests_an_operator_instead_of_looping(self) -> None:
         machine, _ = await started()
         await machine.submit_utterance("Đặt xe từ xyzabc đến Times City")
-        for word in ("qwerty", "asdfgh", "zxcvbn"):
+        for word in ("qwerty", "asdfgh"):
             await machine.submit_utterance(word)
 
-        assert machine.snapshot.handoff_reason is HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED
+        assert machine.snapshot.handoff_offer is HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED
+        # Suggested, not forced: nobody has been transferred.
+        assert machine.snapshot.handoff_reason is None
 
     async def test_a_recovered_search_does_not_leave_the_counter_behind(self) -> None:
         machine, _ = await started()

@@ -600,13 +600,19 @@ class TestEscalation:
         # And answered the way a person answers a greeting, not with a menu.
         assert sink.said_matching("AloSM nghe đây")
 
-    async def test_unrelated_speech_escalates_once_the_asking_runs_out(self) -> None:
-        """The escape hatch stays; it just is not the first move."""
-        machine, sink = build(ConversationConfig(max_recognition_failures=2))
+    async def test_unrelated_speech_suggests_an_operator_once_the_asking_runs_out(self) -> None:
+        """The escape hatch stays, but as a question: the customer decides."""
+        machine, sink = build(ConversationConfig(handoff_offer_after_failures=2))
         await machine.start()
 
-        for _ in range(3):
+        for _ in range(2):
             await machine.submit_utterance("Alo alo nghe rõ không")
+
+        assert machine.snapshot.handoff_offer is HandoffReason.LOW_INTENT_CONFIDENCE
+        assert machine.snapshot.handoff_reason is None
+        assert sink.handoffs == []
+
+        await machine.submit_utterance("có")
 
         assert machine.snapshot.handoff_reason is HandoffReason.LOW_INTENT_CONFIDENCE
         assert len(sink.handoffs) == 1
@@ -617,16 +623,17 @@ class TestEscalation:
         assert machine.snapshot.handoff_reason is HandoffReason.UNSUPPORTED_REQUEST
         assert sink.said_matching("tra cứu chuyến cần mã chuyến đi")
 
-    async def test_repeated_low_confidence_escalates_after_the_configured_limit(self) -> None:
-        machine, sink = build(ConversationConfig(max_recognition_failures=2))
+    async def test_repeated_low_confidence_suggests_an_operator_after_the_configured_limit(self) -> None:
+        machine, sink = build(ConversationConfig(handoff_offer_after_failures=2))
         await machine.start()
 
         await machine.submit_utterance("gì đó", confidence=0.4)
-        assert machine.snapshot.handoff_reason is None
+        assert machine.snapshot.handoff_offer is None
         assert sink.said_matching("nghe chưa rõ")
 
         await machine.submit_utterance("gì đó nữa", confidence=0.4)
-        assert machine.snapshot.handoff_reason is HandoffReason.REPEATED_RECOGNITION_FAILURE
+        assert machine.snapshot.handoff_offer is HandoffReason.REPEATED_RECOGNITION_FAILURE
+        assert machine.snapshot.handoff_reason is None
 
 
 class TestConfidenceHandling:
@@ -1029,7 +1036,7 @@ class TestAskingAgainDiffers:
     """
 
     async def test_each_re_ask_says_something_new(self) -> None:
-        machine, sink = build(ConversationConfig(max_recognition_failures=5))
+        machine, sink = build(ConversationConfig(handoff_offer_after_failures=5))
         await machine.start()
 
         for _ in range(3):
@@ -1040,7 +1047,7 @@ class TestAskingAgainDiffers:
 
     async def test_the_last_offer_is_one_that_does_not_need_hearing(self) -> None:
         """A caller who cannot be heard cannot be helped by another question."""
-        machine, sink = build(ConversationConfig(max_recognition_failures=5))
+        machine, sink = build(ConversationConfig(handoff_offer_after_failures=5))
         await machine.start()
 
         for _ in range(3):

@@ -66,12 +66,19 @@ class SlotsMixin:
         await self._set_slot(slot, AddressSlot(raw=raw, candidates=candidates, selected=selected, confirmed=False))
 
         if candidates:
+            # Found something, so the count of misses starts over — unless the
+            # other address is still one that could not be found: "từ xyzabc
+            # đến Times City" finds the second and must not forgive the first.
+            other = self._snapshot.destination if slot is SlotKind.PICKUP else self._snapshot.pickup
+            if not (other.raw and not other.candidates and other.selected is None):
+                await self._update(clarification_attempts=0)
             return
 
         attempts = self._snapshot.clarification_attempts + 1
         await self._update(clarification_attempts=attempts)
-        if attempts > self._config.max_address_clarifications:
-            await self._escalate(HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED)
+        if self._failures_reached(attempts):
+            await self._say(prompts.address_not_found(raw))
+            await self._offer_handoff(HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED)
             return
         await self._say(prompts.address_not_found(raw))
 
@@ -138,7 +145,17 @@ class SlotsMixin:
                 prompts.ASK_MORE_SPECIFIC_PICKUP if slot is SlotKind.PICKUP else prompts.ASK_MORE_SPECIFIC_DESTINATION
             )
             return True
-        return False
+
+        # Neither a pick nor a refusal. Not guessed at — a pickup is
+        # booking-critical — but not ignored either: this is the failure that
+        # counts, and the options are read again.
+        attempts = self._snapshot.clarification_attempts + 1
+        await self._update(clarification_attempts=attempts)
+        if self._failures_reached(attempts):
+            await self._offer_handoff(HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED)
+            return True
+        await self._say(prompts.disambiguate([c.display_address for c in current.candidates], retry=True))
+        return True
 
     async def _ensure_intent(self, reading: Extraction) -> bool:
         """Returns False when the turn was escalated instead of classified."""
@@ -150,14 +167,14 @@ class SlotsMixin:
         ) and not (reading.pickup_text or reading.destination_text):
             # Ask again before giving up. Every other uncertainty in this
             # machine gets a second chance — a low recognition score has
-            # `max_recognition_failures`, an ambiguous address has
+            # `handoff_offer_after_failures`, an ambiguous address has
             # `max_address_clarifications` — and an unclear intent had none. A
             # customer opening with "xin chào" was handed to an operator before
             # AloSM had asked them anything.
             attempts = self._snapshot.intent_attempts + 1
             await self._update(intent_confidence=reading.intent_confidence, intent_attempts=attempts)
-            if attempts > self._config.max_recognition_failures:
-                await self._escalate(HandoffReason.LOW_INTENT_CONFIDENCE)
+            if self._failures_reached(attempts):
+                await self._offer_handoff(HandoffReason.LOW_INTENT_CONFIDENCE)
                 return False
             await self._say(prompts.ask_intent(attempts - 1))
             return False
@@ -234,6 +251,11 @@ class SlotsMixin:
             # with it is no longer ours to answer.
             if self._handed_off:
                 return False
+
+        # An operator was just suggested: that is the question on the table, and
+        # asking for the address again on top of it would be two at once.
+        if self._snapshot.handoff_offer is not None:
+            return True
 
         return await self._reject_same_place([slot for slot, _ in wanted])
 

@@ -269,13 +269,24 @@ class ConversationMachine(
                     return True
 
             if confidence is not None and confidence < self._config.stt_confidence_threshold:
+                # An answer to the offer that was itself heard badly is asked
+                # again, not counted: it would otherwise trigger a second offer
+                # for the failure the first one was already about.
+                if self._snapshot.handoff_offer is not None:
+                    await self._say(prompts.HANDOFF_OFFER_REASK)
+                    return True
                 failures = self._snapshot.recognition_failures + 1
                 await self._update(recognition_failures=failures)
-                if failures >= self._config.max_recognition_failures:
-                    await self._escalate(HandoffReason.REPEATED_RECOGNITION_FAILURE)
+                if self._failures_reached(failures):
+                    await self._offer_handoff(HandoffReason.REPEATED_RECOGNITION_FAILURE)
                     return True
                 await self._say(prompts.not_understood(failures - 1))
                 return True
+
+            # The count is of *consecutive* misses: a turn the recogniser heard
+            # well ends the streak.
+            if self._snapshot.recognition_failures:
+                await self._update(recognition_failures=0)
 
             if detect_handoff_request(trimmed):
                 await self._escalate(HandoffReason.CUSTOMER_REQUESTED)
@@ -305,6 +316,10 @@ class ConversationMachine(
             # over them; one short acknowledgement, no recognition failure.
             if is_barge_in_only(trimmed):
                 await self._say(prompts.BARGE_IN_LISTENING)
+                return True
+
+            # An operator was suggested and this turn answers that.
+            if await self._resolve_handoff_offer(trimmed):
                 return True
 
             # "Kết thúc cuộc gọi" and — before a ride exists — "hủy chuyến"

@@ -19,6 +19,7 @@ from src.core.engine.domain.tools import (
 )
 from src.core.nlu.affirmation import detect_affirmation
 from src.core.nlu.closing import detect_cancel_ride_request, detect_end_call_request
+from src.core.nlu.confirmation import accepts_handoff_offer, declines_handoff_offer
 from src.core.nlu.intent import SelfIntroKind
 
 logger = logging.getLogger("alosm.engine")
@@ -109,6 +110,47 @@ class ClosingMixin:
 
         await self._sink.handed_off(result.entry)
         return True
+
+    def _failures_reached(self, count: int) -> bool:
+        """Has the same request failed often enough to suggest a person?"""
+        return count >= self._config.handoff_offer_after_failures
+
+    async def _offer_handoff(self, reason: HandoffReason) -> None:
+        """*Suggest* an operator. Nothing is transferred until the customer says yes.
+
+        This is what an unresolved request ends in once it has failed more than
+        twice — not a transfer. The failure counters are left as they are until
+        the answer arrives, so a customer who ignores the question and just tries
+        again is not asked a second time on the very next miss.
+        """
+        await self._update(handoff_offer=reason)
+        await self._say(prompts.HANDOFF_OFFER)
+
+    async def _resolve_handoff_offer(self, utterance: str) -> bool:
+        """Answer the pending offer. True when the turn is spent.
+
+        Yes transfers. A no, or "thử lại", clears the offer *and the failure
+        counts* — another three misses are needed before it is made again — and
+        the question that was being asked is asked again. A turn that is neither
+        (the customer simply tried again, with an address) clears the offer and
+        is handed on to the ordinary path: they have moved on, and what they
+        said is the best answer there is.
+        """
+        offer = self._snapshot.handoff_offer
+        if offer is None:
+            return False
+
+        if accepts_handoff_offer(utterance):
+            await self._update(handoff_offer=None)
+            await self._escalate(offer)
+            return True
+
+        await self._update(handoff_offer=None, clarification_attempts=0, intent_attempts=0, recognition_failures=0)
+        if declines_handoff_offer(utterance):
+            await self._say(prompts.HANDOFF_OFFER_DECLINED)
+            await self._prompt_next()
+            return True
+        return False
 
     async def _closing_request(self, trimmed: str, confidence: float | None) -> bool:
         """The only turns a completed call still answers.

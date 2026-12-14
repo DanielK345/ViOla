@@ -48,19 +48,17 @@ class PromptingMixin:
             return
 
         if action.kind is ActionKind.DISAMBIGUATE and action.slot is not None:
+            # Reading the options is not a failure, so nothing is counted here:
+            # only an answer that picks none of them is (`_answer_disambiguation`).
             await self._update(
                 status=(
                     CallStatus.COLLECTING_PICKUP
                     if action.slot is SlotKind.PICKUP
                     else CallStatus.COLLECTING_DESTINATION
                 ),
-                clarification_attempts=self._snapshot.clarification_attempts + 1,
             )
-            if self._snapshot.clarification_attempts > self._config.max_address_clarifications:
-                await self._escalate(HandoffReason.ADDRESS_DISAMBIGUATION_EXHAUSTED)
-                return
             options = [c.display_address for c in self._slot(action.slot).candidates]
-            await self._say(prompts.disambiguate(options, retry=self._snapshot.clarification_attempts > 1))
+            await self._say(prompts.disambiguate(options, retry=self._snapshot.clarification_attempts > 0))
             return
 
         if action.kind is ActionKind.CONFIRM and action.slot is not None:

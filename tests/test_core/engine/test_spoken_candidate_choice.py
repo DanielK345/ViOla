@@ -113,7 +113,7 @@ class TestAtTheMachine:
     async def test_a_pick_resets_the_failure_count(self) -> None:
         machine, _ = await self.at_the_pickup_choice()
         await machine.submit_utterance("ừ")
-        assert machine.snapshot.clarification_attempts >= 2
+        assert machine.snapshot.clarification_attempts == 1
 
         await machine.submit_utterance("tòa B")
 
