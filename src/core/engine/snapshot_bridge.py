@@ -208,6 +208,7 @@ def snapshot_from_call(
         booking=published_booking,
         # A persisted record (operator accepted or connected) is newer than the engine's own HANDOFF_PENDING.
         handoff=_published_handoff(call, handoff_id, handoff),
+        handoff_offer=call.handoff_offer.value if call.handoff_offer else None,
         failure=failure,
         next_required_field=_next_required(call),
         recovered=recovered,

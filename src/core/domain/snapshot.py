@@ -106,6 +106,10 @@ class BookingSnapshotV2(BaseModel):
     quote: QuoteView | None = None
     booking: BookingResult | None = None
     handoff: HandoffState | None = None
+    #: The agent has suggested an operator and is waiting for yes or no. The
+    #: widget shows "Chuyển / Thử lại"; the value is the reason it would be
+    #: transferred under. None the rest of the time.
+    handoff_offer: str | None = None
     support: PostBookingSupportState | None = None
     failure: VoiceFailure | None = None
     next_required_field: BookingField | None = None

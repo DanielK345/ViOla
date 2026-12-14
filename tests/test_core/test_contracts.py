@@ -131,6 +131,9 @@ def test_every_command_method_is_registered_and_parses() -> None:
         "schedule.choose": {"kind": "scheduled", "pickup_at": "2030-01-01T09:00:00+07:00"},
         "booking.confirm": {"quote_fingerprint": "abc"},
         "handoff.request": {"reason": "muốn gặp người"},
+        "handoff.accept_offer": {},
+        "handoff.decline_offer": {},
+        "handoff.cancel": {},
         "session.end": {},
     }
     assert set(samples) == set(COMMAND_METHODS)

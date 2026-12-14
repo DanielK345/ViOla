@@ -71,6 +71,24 @@ class HandoffRequest(_Command):
     reason: str | None = Field(default=None, max_length=240)
 
 
+class HandoffAcceptOffer(_Command):
+    """"Chuyển": yes to the agent's suggestion of an operator."""
+
+    method: Literal["handoff.accept_offer"] = "handoff.accept_offer"
+
+
+class HandoffDeclineOffer(_Command):
+    """"Thử lại": no to the suggestion; the agent carries on where it was."""
+
+    method: Literal["handoff.decline_offer"] = "handoff.decline_offer"
+
+
+class HandoffCancel(_Command):
+    """"Quay lại trợ lý": give up waiting for an operator who has not taken the call yet."""
+
+    method: Literal["handoff.cancel"] = "handoff.cancel"
+
+
 class SessionEnd(_Command):
     method: Literal["session.end"] = "session.end"
 
@@ -85,6 +103,9 @@ Command = Annotated[
     | ScheduleChoose
     | BookingConfirm
     | HandoffRequest
+    | HandoffAcceptOffer
+    | HandoffDeclineOffer
+    | HandoffCancel
     | SessionEnd,
     Field(discriminator="method"),
 ]
@@ -99,6 +120,9 @@ COMMAND_METHODS: tuple[str, ...] = (
     "schedule.choose",
     "booking.confirm",
     "handoff.request",
+    "handoff.accept_offer",
+    "handoff.decline_offer",
+    "handoff.cancel",
     "session.end",
 )
 

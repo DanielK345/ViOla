@@ -539,6 +539,18 @@
       ],
       "default": null
     },
+    "handoff_offer": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Handoff Offer"
+    },
     "intent": {
       "default": "UNKNOWN",
       "enum": [

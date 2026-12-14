@@ -22,6 +22,48 @@
       "title": "BookingConfirm",
       "type": "object"
     },
+    "HandoffAcceptOffer": {
+      "additionalProperties": false,
+      "description": "\"Chuyển\": yes to the agent's suggestion of an operator.",
+      "properties": {
+        "method": {
+          "const": "handoff.accept_offer",
+          "default": "handoff.accept_offer",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "title": "HandoffAcceptOffer",
+      "type": "object"
+    },
+    "HandoffCancel": {
+      "additionalProperties": false,
+      "description": "\"Quay lại trợ lý\": give up waiting for an operator who has not taken the call yet.",
+      "properties": {
+        "method": {
+          "const": "handoff.cancel",
+          "default": "handoff.cancel",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "title": "HandoffCancel",
+      "type": "object"
+    },
+    "HandoffDeclineOffer": {
+      "additionalProperties": false,
+      "description": "\"Thử lại\": no to the suggestion; the agent carries on where it was.",
+      "properties": {
+        "method": {
+          "const": "handoff.decline_offer",
+          "default": "handoff.decline_offer",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "title": "HandoffDeclineOffer",
+      "type": "object"
+    },
     "HandoffRequest": {
       "additionalProperties": false,
       "properties": {
@@ -241,6 +283,9 @@
   "discriminator": {
     "mapping": {
       "booking.confirm": "#/$defs/BookingConfirm",
+      "handoff.accept_offer": "#/$defs/HandoffAcceptOffer",
+      "handoff.cancel": "#/$defs/HandoffCancel",
+      "handoff.decline_offer": "#/$defs/HandoffDeclineOffer",
       "handoff.request": "#/$defs/HandoffRequest",
       "schedule.choose": "#/$defs/ScheduleChoose",
       "session.end": "#/$defs/SessionEnd",
@@ -280,6 +325,15 @@
     },
     {
       "$ref": "#/$defs/HandoffRequest"
+    },
+    {
+      "$ref": "#/$defs/HandoffAcceptOffer"
+    },
+    {
+      "$ref": "#/$defs/HandoffDeclineOffer"
+    },
+    {
+      "$ref": "#/$defs/HandoffCancel"
     },
     {
       "$ref": "#/$defs/SessionEnd"
