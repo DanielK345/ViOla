@@ -174,6 +174,17 @@ _VEHICLE_REQUEST = re.compile(
 )
 
 
+#: "không biết", "chịu", "để xem": an answer to "where?" that names no place.
+#: Once a bare reply is searched for (a slot whose lookup failed accepts one),
+#: these would otherwise go to the geocoder and be answered with a made-up hit
+#: or another "not found". Whole phrase only, so "Không Quân" is untouched.
+_NO_ANSWER = re.compile(
+    r"(?:không|chẳng|chưa)(?:\s+(?:biết|nhớ|rõ|có|chắc|nói|muốn))?(?:\s+(?:nữa|đâu|ạ|nhé))*"
+    r"|(?:tôi\s+)?(?:chịu|quên(?:\s+rồi)?|để\s+(?:xem|tôi\s+xem|sau)|thôi|kệ)(?:\s+(?:đi|nhé|ạ|rồi))*",
+    re.IGNORECASE,
+)
+
+
 def _looks_like_vehicle_request(value: str) -> bool:
     return _VEHICLE_REQUEST.match(value.strip()) is not None
 
@@ -203,7 +214,10 @@ def address_or_none(value: str) -> str | None:
     # made entirely of them arrives here empty.
     if not words:
         return None
-    return " ".join(words)
+    place = " ".join(words)
+    if _NO_ANSWER.fullmatch(place.strip(" .,!?")):
+        return None
+    return place
 
 
 def _clean_spoken(utterance: str) -> str:

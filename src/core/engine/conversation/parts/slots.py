@@ -122,13 +122,26 @@ class SlotsMixin:
         await self._update(intent=resolved, intent_confidence=reading.intent_confidence)
         return True
 
+    @staticmethod
+    def _slot_awaits_address(slot: AddressSlot) -> bool:
+        """True when the next bare place the customer says belongs in this slot.
+
+        An empty slot, and one whose lookup found nothing. The second used to
+        be skipped because it already held the failed text: after "Em chưa tìm
+        được địa chỉ…" the customer answered "Hồ Gươm" and was asked the same
+        question again, until the turn ceiling handed the call to an operator.
+        A slot with candidates is a disambiguation, not a retry, and is left to
+        the choice flow.
+        """
+        return not slot.raw or (slot.selected is None and not slot.candidates)
+
     def _pending_lookups(self, utterance: str, reading: Extraction) -> list[tuple[SlotKind, str]]:
         """Which addresses this turn asks us to look up, in the order they apply."""
         wanted: list[tuple[SlotKind, str]] = []
         if reading.pickup_text:
             wanted.append((SlotKind.PICKUP, reading.pickup_text))
         elif (
-            not self._snapshot.pickup.raw
+            self._slot_awaits_address(self._snapshot.pickup)
             and self._snapshot.status is CallStatus.COLLECTING_PICKUP
             and (whole := address_or_none(utterance))
         ):
@@ -140,7 +153,7 @@ class SlotsMixin:
         if reading.destination_text:
             wanted.append((SlotKind.DESTINATION, reading.destination_text))
         elif (
-            not self._snapshot.destination.raw
+            self._slot_awaits_address(self._snapshot.destination)
             and self._snapshot.status is CallStatus.COLLECTING_DESTINATION
             and (whole := address_or_none(utterance))
         ):
