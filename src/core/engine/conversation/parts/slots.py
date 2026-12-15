@@ -28,6 +28,7 @@ from src.core.engine.domain.tools import (
 )
 from src.core.nlu.address_extraction import address_or_none, detect_change_requests
 from src.core.nlu.candidate_choice import choose_among
+from src.core.nlu.spoken_address import normalize_spoken_address
 
 logger = logging.getLogger("alosm.engine")
 
@@ -43,8 +44,13 @@ class SlotsMixin:
         concurrently would let two coroutines interleave transcript appends and
         snapshot versions, and the customer would see their turn out of order.
         """
+        # What the customer said stays in the slot (``AddressSlot.raw``); only the query a
+        # geocoder sees is written out: "mười hai xẹt ba" is "12/3" to a map, not to a person.
+        query = normalize_spoken_address(raw)
+        if query != raw:
+            logger.debug("address.normalized changed=true")
         try:
-            return await self._tools.search_address(SearchAddressInput(query=raw))
+            return await self._tools.search_address(SearchAddressInput(query=query))
         except EngineError as error:
             return error
 
