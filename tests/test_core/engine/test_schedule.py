@@ -201,3 +201,14 @@ class TestTurnsThatNameNoTime:
 
     def test_an_hour_wins_over_a_window(self) -> None:
         assert named_time_window("sáng mai 8 giờ") is None
+
+
+class TestDayReadBack:
+    def test_a_day_further_than_tomorrow_is_said_in_words_not_with_a_slash(self) -> None:
+        """"ngày 24/08" can be read as an address or a fraction; "ngày 24 tháng 8" cannot."""
+        from src.core.engine.conversation.schedule import _display
+
+        now = datetime(2026, 8, 22, 21, 0, tzinfo=VN_TZ)
+        assert _display(datetime(2026, 8, 24, 8, 0, tzinfo=VN_TZ), now) == "08:00 ngày 24 tháng 8"
+        assert _display(datetime(2026, 8, 23, 8, 0, tzinfo=VN_TZ), now) == "08:00 ngày mai"
+        assert "/" not in _display(datetime(2026, 8, 24, 8, 0, tzinfo=VN_TZ), now)

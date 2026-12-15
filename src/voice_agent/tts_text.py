@@ -56,6 +56,7 @@ def number_to_vietnamese_words(number: int) -> str:
         parts.append(f"{words} {_SCALE_WORDS[index]}".strip())
     return " ".join(parts)
 
+
 _CURRENCY_RE = re.compile(
     r"(?<!\d)(\d(?:[\d .,_]*\d)?)\s*(?:(?:VND|đồng)\b|₫)",
     flags=re.IGNORECASE,
@@ -92,3 +93,46 @@ async def vietnamese_currency_tts_transform(text: AsyncIterable[str]) -> AsyncIt
 
     if buffer:
         yield format_vietnamese_currency(buffer)
+
+
+# "12/3 ngõ 45": the "/" of a lane address. A TTS engine may read it as a date or a fraction, so it
+# is said the way people say it, "mười hai trên ba". A date is written "ngày 12 tháng 3" by the
+# engine, but a model-written sentence may still say "ngày 12/03", and that stays untouched.
+_ADDRESS_SLASH_RE = re.compile(r"(?<!ngày )(?<![\d/])\d+(?:/\d+)+", flags=re.IGNORECASE)
+# A number cut off between streamed chunks ("12/" then "3") is held back until it is whole.
+_PENDING_NUMBER_RE = re.compile(r"(?<![\d/])\d[\d/]*$")
+# Enough of the already spoken text to see the word "ngày " in front of a held-back number.
+_CONTEXT_CHARS = 6
+
+
+def format_address_slashes(text: str, *, context: str = "") -> str:
+    """Say "12/3" as "12 trên 3", leaving dates ("ngày 12/03") alone.
+
+    ``context`` is text that was already spoken just before ``text``; it is only read, so that
+    "ngày " at the end of the previous chunk still protects the date at the start of this one.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        if match.start() < len(context):
+            return match.group(0)
+        return " trên ".join(match.group(0).split("/"))
+
+    return _ADDRESS_SLASH_RE.sub(replace, context + text)[len(context) :]
+
+
+async def address_slash_tts_transform(text: AsyncIterable[str]) -> AsyncIterable[str]:
+    """Streaming-safe LiveKit transform for lane addresses split across LLM chunks."""
+
+    buffer = ""
+    spoken = ""
+    async for chunk in text:
+        buffer += chunk
+        pending = _PENDING_NUMBER_RE.search(buffer)
+        flush_to = pending.start() if pending else len(buffer)
+        if flush_to:
+            ready, buffer = buffer[:flush_to], buffer[flush_to:]
+            yield format_address_slashes(ready, context=spoken)
+            spoken = (spoken + ready)[-_CONTEXT_CHARS:]
+
+    if buffer:
+        yield format_address_slashes(buffer, context=spoken)

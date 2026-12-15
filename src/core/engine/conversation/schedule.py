@@ -129,7 +129,8 @@ def _display(at: datetime, now: datetime) -> str:
         return f"{clock} hôm nay"
     if days == 1:
         return f"{clock} ngày mai"
-    return f"{clock} ngày {at.day:02d}/{at.month:02d}"
+    # Said in words, not "12/03": a speech engine may read the slash as a fraction or as an address.
+    return f"{clock} ngày {at.day} tháng {at.month}"
 
 
 def _later(at: datetime, now: datetime) -> RideSchedule | None:

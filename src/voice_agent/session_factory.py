@@ -17,7 +17,7 @@ from livekit.agents.voice.agent_session import SessionConnectOptions
 from src.voice_agent.config import LiveKitVoiceSettings
 from src.voice_agent.model_factory import build_llm, build_stt, build_tts
 from src.voice_agent.session_data import AloSMSessionData
-from src.voice_agent.tts_text import vietnamese_currency_tts_transform
+from src.voice_agent.tts_text import address_slash_tts_transform, vietnamese_currency_tts_transform
 
 
 def build_agent_session(
@@ -54,6 +54,7 @@ def build_agent_session(
         tts_text_transforms=[
             "filter_emoji",
             "filter_markdown",
+            address_slash_tts_transform,
             vietnamese_currency_tts_transform,
         ],
         transcription_timeout=settings.livekit_transcription_timeout_seconds,
