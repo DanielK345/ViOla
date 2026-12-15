@@ -217,8 +217,8 @@ Quyền của vai trò chỉ cần đủ để chạy lệnh trên **một** má
 | Secret | `GHCR_TOKEN` | Token có `write:packages` để đẩy image (workflow `ci.yml` truyền vào) |
 | Variable | `VITE_GOONG_MAPTILES_KEY` | Key bản đồ **công khai**, giới hạn theo referrer (tên miền của bạn) trong dashboard Goong. Nó nằm trong bundle của trình duyệt nên đừng dùng key REST ở đây |
 
-Workflow chạy trên runner có nhãn `[cohort3, self-hosted]`. Nếu repo của bạn không có runner với nhãn này, job sẽ chờ mãi:
-đổi `runs-on` thành `ubuntu-latest` hoặc đăng ký runner phù hợp.
+Workflow chạy trên runner `ubuntu-latest` do GitHub cung cấp, không cần đăng ký runner riêng. (Nhãn `[cohort3, self-hosted]` cũ
+thuộc tổ chức khác; repo không có runner nào mang nhãn đó nên job nằm chờ cho tới khi GitHub tự hủy sau 24 giờ.)
 
 ## 8. Triển khai
 
