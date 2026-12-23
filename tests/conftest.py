@@ -12,9 +12,13 @@ os.environ["AGENT_REWRITE_ENABLED"] = "false"
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = "sqlite:///./data/test.db"
 
-from src.backend.services.conversation_logger import ConversationLogger
-from src.backend.services.session_service import SessionService
-from src.main import app
+from src.backend.config import Settings
+from src.voice_agent.config import LiveKitVoiceSettings
+from src.voice_agent.speech.settings import SpeechAllowlist
+
+# Load the app without the developer's .env (real map providers, credentials and local URLs).
+for settings_class in (Settings, LiveKitVoiceSettings, SpeechAllowlist):
+    settings_class.model_config["env_file"] = None
 
 
 @pytest.fixture(autouse=True)
@@ -30,12 +34,17 @@ def _isolate_conversation_logs(tmp_path, monkeypatch):
     `tests/test_backend/test_conversation_logger.py` tự inject `ConversationLogger`
     riêng (constructor hoặc monkeypatch cục bộ trong test) nên không bị ảnh hưởng —
     patch ở đây chỉ là giá trị mặc định, vẫn ghi đè được bình thường."""
+    from src.backend.services.conversation_logger import ConversationLogger
+    from src.backend.services.session_service import SessionService
+
     monkeypatch.setattr(SessionService, "_conversation_logger", ConversationLogger(logs_dir=tmp_path / "logs"))
 
 
 @pytest_asyncio.fixture
 async def client():
     """Async HTTP client for testing API endpoints."""
+    from src.main import app
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
