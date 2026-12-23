@@ -28,7 +28,7 @@ Chạy lệnh từ thư mục gốc repo. Không đặt key vào biến `VITE_*`
 |---|---|
 | URL, API key, secret của project LiveKit | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
 
-- [ ] Chạy `make livekit-backend`, `make livekit-worker`, `make livekit-frontend` (hoặc `start-dev.bat`).
+- [ ] Chạy `make backend`, `make worker`, `make frontend-user` (hoặc `start-dev.bat`).
 - [ ] Worker đăng ký được agent tên `alosm-voice`; khách vào phòng và agent tự join.
 - [ ] Xác nhận token route chỉ cấp khi session gắn với đăng nhập (`/auth/me` trả `session_id`).
 

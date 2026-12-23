@@ -12,12 +12,14 @@ PostgreSQL và migration, tài khoản, và cách debug cuộc gọi.
 
 ## 2. Cài đặt (một lần)
 
+Xem [RUNBOOK.md](../RUNBOOK.md) để chạy bằng Docker Compose hoặc Make và mở ba màn hình cùng lúc.
+
 ```bash
 uv sync
-cp .env.example .env            # PowerShell: Copy-Item .env.example .env
+uv run python scripts/init_dev_env.py
 cd src/frontend
 npm ci
-cp .env.example .env.local      # PowerShell: Copy-Item .env.example .env.local
+cd ../..
 ```
 
 Không commit `.env` hay `.env.local`. Không đặt key hay secret vào biến `VITE_*` vì chúng nằm trong
@@ -50,7 +52,7 @@ AGENT_LLM_ENABLED=false
 
 Với `APP_ENV=development`, backend tự tạo schema (`create_all`) khi khởi động. Mặc định dùng
 `sqlite:///./data/app.db`, không cần cài gì thêm. Tài khoản demo không tự được seed: hãy tạo tài khoản
-như mục 2.8.
+như mục 8.
 
 Để dùng PostgreSQL (nên dùng khi kiểm chứng persistence thật, ví dụ Supabase), đặt hai URL riêng rồi
 chạy migration:
@@ -82,17 +84,15 @@ uv run alembic upgrade head     # đầu chuỗi hiện tại: 0009_runtime_sett
 | LLM | `LIVEKIT_LLM_PROVIDER=groq`, `GROQ_API_KEY` | Mặc định model `llama-3.3-70b-versatile` qua endpoint tương thích OpenAI |
 | Lõi đặt xe | `BOOKING_CORE=core` | `legacy` quay về `BookingTask` cũ; `shadow` chỉ ghi chênh lệch |
 | Địa chỉ + tuyến | `GEOCODING_PROVIDER=goong,gogoduk,nominatim`, `ROUTING_PROVIDER=goong,osrm`, `GOONG_API_KEY`, `GOGODUK_API_KEY` | Mỗi danh sách là chuỗi fail-over, mục đầu ưu tiên. Mặc định (`nominatim`, `osrm`) trỏ tới `localhost:8088` và `localhost:5000`, tức là phải tự dựng bằng `Docker/docker-compose.maps.yml` sau khi import dữ liệu OSM (`scripts/maps/`). Không có provider nào chạy thì `/ready` báo `not_configured`, địa chỉ không có tọa độ và lõi sẽ không cho đặt xe |
-| Bản đồ ở trình duyệt | `VITE_GOONG_MAPTILES_KEY` trong `src/frontend/.env.local` | Key công khai, giới hạn theo referrer |
+| Bản đồ ở trình duyệt | `VITE_GOONG_MAPTILES_KEY` trong `.env` ở gốc repo | Key công khai, giới hạn theo referrer |
 | Bảo mật | `QUOTE_SIGNING_KEY`, `FIELD_ENCRYPTION_KEY` | Mỗi cái tối thiểu 32 ký tự; tạo bằng lệnh bên dưới |
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Có thể thay từng thành phần bằng provider khác: STT `livekit` (Deepgram) / `elevenlabs` / `google`,
-LLM `livekit` / `openai`, TTS `google` / `openai` / `livekit`. Thêm thông tin xác thực của provider đó
-(`OPENAI_API_KEY`, `ELEVEN_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_PROJECT`); các biến còn
-lại của chúng nằm trong `src/voice_agent/config.py`.
+Worker đọc thứ tự STT và TTS từ cấu hình admin theo từng cuộc gọi, mặc định ưu tiên Blaze.
+Các biến `LIVEKIT_STT_PROVIDER` và `LIVEKIT_TTS_PROVIDER` vẫn dùng cho các lệnh đánh giá độc lập.
 
 ## 7. Chạy ba tiến trình
 
@@ -100,14 +100,14 @@ Mở ba terminal, tất cả bắt đầu từ thư mục gốc của repo. Ch�
 
 | # | Tiến trình | Lệnh | Địa chỉ |
 |---|---|---|---|
-| 1 | Backend | `uv run --python 3.12 uvicorn src.main:app --reload --host 0.0.0.0 --port 8000` | http://localhost:8000 (Swagger tại `/docs`) |
+| 1 | Backend | `uv run --python 3.12 python -m src.main` | http://localhost:8000 (Swagger tại `/docs`) |
 | 2 | Voice worker | `uv run --python 3.12 python -m src.voice_agent.server dev --log-level INFO` | Không có cổng; kết nối ra LiveKit |
 | 3 | Frontend | `cd src/frontend && npm run dev` | http://127.0.0.1:5175 |
 
-Lối tắt nếu có `make`: `make livekit-backend`, `make livekit-worker`, `make livekit-frontend`.
+Lối tắt nếu có `make`: `make backend`, `make worker`, `make frontend-user`.
 Trên Windows, `start-dev.bat` mở sẵn cửa sổ backend và frontend; worker vẫn phải chạy riêng.
 
-Vite chuyển tiếp `/api`, `/health`, `/ready` và `/ws` sang `127.0.0.1:8000`, nên trình duyệt không gọi
+Vite chuyển tiếp `/api`, `/health`, `/ready` và `/ws` sang cổng `APP_PORT` trên 127.0.0.1 (mặc định 8000), nên trình duyệt không gọi
 chéo origin. Chỉ đặt `VITE_API_BASE_URL=http://localhost:8000` khi đã thêm origin đó vào `CORS_ORIGINS`.
 
 Kiểm tra nhanh sau khi chạy:
@@ -137,9 +137,8 @@ curl -X POST http://localhost:8000/api/v1/auth/register \
 uv run python -m scripts.seed_demo_operator
 ```
 
-Tài khoản `ADMIN` không có script seed và không đăng ký được qua API; đặt `role = 'ADMIN'` trực tiếp
-trong bảng `users` của database dev. Admin dùng được API `/admin/runtime-settings/speech` và
-`/admin/speech/health`.
+Để tạo cả ba tài khoản dev, chạy `make seed` sau khi khởi động backend hoặc `make docker-seed` khi dùng Compose.
+Xem [thông tin đăng nhập](../RUNBOOK.md#3-mở-ba-màn-hình) và dùng mật khẩu trong `.env`.
 
 ## 9. Chạy thử một cuộc đặt xe
 
@@ -180,7 +179,7 @@ audio, token, credential, tool arguments hay provider payload.
 | `GEOCODING_CACHE_TTL_SECONDS` | Maps | Thời gian nhớ kết quả tìm địa chỉ; `0` là tắt cache |
 | `QUOTE_SIGNING_KEY` | Báo giá bền | Secret tối thiểu 32 ký tự |
 | `FIELD_ENCRYPTION_KEY` | 2FA | Secret tối thiểu 32 ký tự |
-| `AGENT_LLM_ENABLED` | Chat text dùng LLM | Mặc định bật; đặt `false` khi smoke (không có trong `.env.example`) |
+| `AGENT_LLM_ENABLED` | Chat text dùng LLM | Mẫu `.env.example` đặt `false` để chạy local |
 | `VITE_API_MODE` | Frontend | `http` (mặc định) hoặc `fake` (prototype offline) |
 | `VITE_GOONG_MAPTILES_KEY` | Bản đồ production | Key công khai, giới hạn referrer |
 

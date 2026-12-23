@@ -164,6 +164,8 @@ P-160/
 
 ## Cài đặt
 
+> Xem [RUNBOOK.md](RUNBOOK.md) để chạy bằng Docker Compose hoặc Make, tạo ba tài khoản dev và mở từng giao diện.
+
 > Hướng dẫn đầy đủ (PostgreSQL, migration, tài khoản, debug cuộc gọi, kiểm tra chất lượng): **[docs/SETUP.md](docs/SETUP.md)**.
 
 ### Yêu cầu
@@ -181,11 +183,10 @@ git clone <repository-url>
 cd P-160
 
 uv sync                          # backend + worker
-cp .env.example .env             # PowerShell: Copy-Item .env.example .env
+uv run python scripts/init_dev_env.py
 
 cd src/frontend
 npm ci
-cp .env.example .env.local       # PowerShell: Copy-Item .env.example .env.local
 cd ../..
 ```
 
@@ -209,11 +210,11 @@ Mở ba terminal, đều bắt đầu từ thư mục gốc. Chỉ chạy **mộ
 
 | # | Tiến trình | Lệnh | Địa chỉ |
 |---|---|---|---|
-| 1 | Backend | `uv run --python 3.12 uvicorn src.main:app --reload --host 0.0.0.0 --port 8000` | http://localhost:8000 (Swagger: `/docs`) |
+| 1 | Backend | `uv run --python 3.12 python -m src.main` | http://localhost:8000 (Swagger: `/docs`) |
 | 2 | Voice worker | `uv run --python 3.12 python -m src.voice_agent.server dev --log-level INFO` | Kết nối ra LiveKit, không có cổng |
 | 3 | Frontend | `cd src/frontend && npm run dev` | http://127.0.0.1:5175 |
 
-Lối tắt nếu có `make`: `make livekit-backend`, `make livekit-worker`, `make livekit-frontend`. Trên Windows, `start-dev.bat` mở sẵn cửa sổ backend và frontend.
+Lối tắt nếu có `make`: `make backend`, `make worker`, `make frontend-user`. Trên Windows, `start-dev.bat` mở sẵn cửa sổ backend và frontend.
 
 Kiểm tra nhanh:
 
@@ -227,7 +228,7 @@ curl http://localhost:8000/api/v1/status   # engine, livekit_configured, tên ag
 
 ### 4. Tài khoản và thử một cuộc đặt xe
 
-Frontend không có màn đăng ký; tạo tài khoản khách qua `POST /api/v1/auth/register`, và tổng đài viên bằng
+Trong môi trường development, chạy `make seed` sau khi khởi động backend để tạo khách, tổng đài viên và admin. Có thể tạo riêng tài khoản khách qua `POST /api/v1/auth/register`, và tổng đài viên bằng
 `uv run python -m scripts.seed_demo_operator` (xem [docs/SETUP.md](docs/SETUP.md#8-tài-khoản-và-vai-trò)).
 Sau đó đăng nhập, cho phép microphone, bấm gọi và nói hoặc gõ:
 *"Cho tôi xe 4 chỗ từ VinUni tới Hồ Gươm"*, chọn ứng viên khi trợ lý hỏi, rồi bấm xác nhận.
@@ -254,7 +255,7 @@ các biến còn lại có mặc định trong `src/backend/config.py` và `src/
 | Database | `DATABASE_URL`, `DATABASE_URL_MIGRATIONS` |
 | Bảo mật | `QUOTE_SIGNING_KEY`, `FIELD_ENCRYPTION_KEY` (mỗi cái tối thiểu 32 ký tự) |
 | LiveKit | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
-| Chọn provider giọng nói | `LIVEKIT_STT_PROVIDER`, `LIVEKIT_TTS_PROVIDER`, `LIVEKIT_LLM_PROVIDER` (mặc định `blaze`, `blaze`, `groq`) |
+| Giọng nói | Worker đọc thứ tự STT/TTS từ cấu hình admin, mặc định ưu tiên Blaze. `LIVEKIT_LLM_PROVIDER=groq` |
 | Blaze | `BLAZE_API_BASE_URL`, `BLAZE_API_TOKEN`, `BLAZE_TTS_MODEL`, `BLAZE_SPEAKER_ID` |
 | LLM | `GROQ_API_KEY` |
 | Lõi đặt xe | `BOOKING_CORE` (`core` mặc định, `shadow`, `legacy`) |
