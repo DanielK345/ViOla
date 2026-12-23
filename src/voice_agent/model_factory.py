@@ -2,11 +2,26 @@
 
 from __future__ import annotations
 
+import logging
 import os
+from collections.abc import Callable
+from typing import TypeVar
 
 from livekit.agents import inference, stt, tts
+from livekit.agents import vad as lk_vad
 
 from src.voice_agent.config import LiveKitVoiceSettings
+from src.voice_agent.speech.health import probe_local_service
+from src.voice_agent.speech.providers import (
+    ProviderNotConfigured,
+    build_stt_provider,
+    build_tts_provider,
+    local_endpoint,
+)
+from src.voice_agent.speech.settings import Component, SpeechAllowlist, SpeechSettings, resolve_chain
+
+logger = logging.getLogger(__name__)
+_Model = TypeVar("_Model", stt.STT, tts.TTS)
 
 
 def build_llm(settings: LiveKitVoiceSettings):
@@ -183,3 +198,52 @@ def build_stt(settings: LiveKitVoiceSettings) -> stt.STT:
         api_key=settings.livekit_api_key.get_secret_value(),
         api_secret=settings.livekit_api_secret.get_secret_value(),
     )
+
+
+async def _build_providers(
+    component: Component,
+    builder: Callable[[str, LiveKitVoiceSettings, SpeechAllowlist, SpeechSettings], _Model],
+    settings: LiveKitVoiceSettings,
+    allow: SpeechAllowlist,
+    speech: SpeechSettings,
+) -> tuple[list[_Model], list[str]]:
+    order, mode = (speech.stt_order, speech.stt_mode) if component == "stt" else (speech.tts_order, speech.tts_mode)
+    models: list[_Model] = []
+    ids: list[str] = []
+    for provider in resolve_chain(order, mode):
+        try:
+            if provider.kind == "local":
+                url, path = local_endpoint(provider.id, allow)
+                status = await probe_local_service(url, path=path, timeout=0.5)
+                if not status.ready:
+                    raise ProviderNotConfigured(provider.id, "LOCAL_NOT_READY")
+                if status.free_slots is not None and status.free_slots < speech.admission_min_free_slots:
+                    raise ProviderNotConfigured(provider.id, "LOCAL_FULL")
+            model = builder(provider.id, settings, allow, speech)
+        except ProviderNotConfigured as exc:
+            logger.warning("speech.provider_skipped component=%s id=%s reason=%s", component, provider.id, exc.reason)
+            continue
+        models.append(model)
+        ids.append(provider.id)
+    return models, ids
+
+
+async def build_stt_chain(
+    settings: LiveKitVoiceSettings, allow: SpeechAllowlist, speech: SpeechSettings, *, vad: lk_vad.VAD
+) -> tuple[stt.STT | None, list[str]]:
+    models, ids = await _build_providers("stt", build_stt_provider, settings, allow, speech)
+    if len(models) < 2:
+        return (models[0] if models else None), ids
+    return stt.FallbackAdapter(
+        models, vad=vad, attempt_timeout=speech.attempt_timeout_seconds,
+        max_retry_per_stt=speech.max_retries, retry_interval=5,
+    ), ids
+
+
+async def build_tts_chain(
+    settings: LiveKitVoiceSettings, allow: SpeechAllowlist, speech: SpeechSettings
+) -> tuple[tts.TTS | None, list[str]]:
+    models, ids = await _build_providers("tts", build_tts_provider, settings, allow, speech)
+    if len(models) < 2:
+        return (models[0] if models else None), ids
+    return tts.FallbackAdapter(models, max_retry_per_tts=speech.max_retries), ids
