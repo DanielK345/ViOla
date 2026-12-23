@@ -10,8 +10,11 @@ from livekit.agents import (
     JobContext,
     inference,
     stt,
+    tts,
     vad,
 )
+from livekit.agents.types import NOT_GIVEN, NotGivenOr
+from livekit.agents.utils import is_given
 from livekit.agents.voice.agent_session import SessionConnectOptions
 
 from src.voice_agent.config import LiveKitVoiceSettings
@@ -25,11 +28,22 @@ def build_agent_session(
     *,
     userdata: AloSMSessionData | None = None,
     vad_model: vad.VAD | None = None,
-    stt_model: stt.STT | None = None,
+    stt_model: NotGivenOr[stt.STT | None] = NOT_GIVEN,
+    tts_model: NotGivenOr[tts.TTS | None] = NOT_GIVEN,
+    attempt_timeout_seconds: float | None = None,
 ) -> AgentSession[AloSMSessionData]:
     """Build the native cascaded pipeline without legacy orchestration adapters."""
 
     settings.require_configured()
+    # Omitted models use the standalone environment configuration. Explicit None disables that direction.
+    if not is_given(stt_model):
+        stt_model = None if settings.stt_configuration_errors() else build_stt(settings)
+    if not is_given(tts_model):
+        tts_model = None if settings.speech_configuration_report()["tts"] else build_tts(settings)
+    fallback_tts = isinstance(tts_model, tts.FallbackAdapter)
+    stt_options = SessionConnectOptions().stt_conn_options
+    if isinstance(stt_model, stt.FallbackAdapter):
+        stt_options = APIConnectOptions(max_retry=0)
     userdata = userdata or AloSMSessionData(
         app_session_id="local-smoke-session",
         call_id="local-smoke-call",
@@ -41,14 +55,15 @@ def build_agent_session(
     return AgentSession(
         userdata=userdata,
         vad=vad_model if vad_model is not None else inference.VAD(model="silero"),
-        stt=stt_model if stt_model is not None else build_stt(settings),
+        stt=stt_model,
         llm=build_llm(settings),
-        tts=build_tts(settings),
+        tts=tts_model,
         conn_options=SessionConnectOptions(
+            stt_conn_options=stt_options,
             tts_conn_options=APIConnectOptions(
-                max_retry=settings.livekit_tts_max_retries,
+                max_retry=0 if fallback_tts else settings.livekit_tts_max_retries,
                 retry_interval=settings.livekit_tts_retry_interval_seconds,
-                timeout=settings.livekit_tts_timeout_seconds,
+                timeout=(attempt_timeout_seconds if fallback_tts else None) or settings.livekit_tts_timeout_seconds,
             )
         ),
         tts_text_transforms=[

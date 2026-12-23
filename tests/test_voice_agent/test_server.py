@@ -2,7 +2,7 @@ import asyncio
 import logging
 
 import pytest
-from livekit.agents import AgentSession
+from livekit.agents import Agent, AgentSession, tts
 
 from src.voice_agent.config import LiveKitVoiceSettings
 from src.voice_agent.model_factory import build_tts
@@ -209,8 +209,8 @@ def test_build_google_gemini_tts_uses_pcm_and_chirp_fallback(monkeypatch: pytest
 
 
 def test_build_agent_session_fails_closed_before_worker_start() -> None:
-    with pytest.raises(ValueError, match="LIVEKIT_STT_MODEL_REQUIRED"):
-        build_agent_session(_settings(livekit_stt_model=""))
+    with pytest.raises(ValueError, match="LIVEKIT_API_KEY_REQUIRED"):
+        build_agent_session(_settings(livekit_api_key=""))
 
 
 def test_livekit_process_setup_prewarms_native_models_and_state_store(
@@ -220,16 +220,14 @@ def test_livekit_process_setup_prewarms_native_models_and_state_store(
         userdata: dict[str, object] = {}
 
     warmed_vad = object()
-    warmed_stt = object()
     monkeypatch.setattr("src.voice_agent.server.inference.VAD", lambda **_: warmed_vad)
-    monkeypatch.setattr("src.voice_agent.server.build_stt", lambda _: warmed_stt)
 
     prepare_process(Process())  # type: ignore[arg-type]
 
     assert Process.userdata["alosm_process_store_ready"] is True
     assert Process.userdata["alosm_voice_state_store"] is not None
     assert Process.userdata["alosm_prewarmed_vad"] is warmed_vad
-    assert Process.userdata["alosm_prewarmed_stt"] is warmed_stt
+    assert "alosm_prewarmed_stt" not in Process.userdata
     assert Process.userdata["alosm_prewarmed_knowledge"] is not None
     assert Process.userdata["alosm_prewarmed_pricing"] is not None
 
@@ -347,3 +345,33 @@ async def test_text_input_callback_forces_interrupt_before_generating_reply() ->
     session = _Session()
 
     await _handle_text_input(session, SimpleNamespace(text="Kết nối tôi với người hỗ trợ"))
+
+
+@pytest.mark.asyncio
+async def test_text_only_session_can_start_and_say_without_speech_models():
+    session = build_agent_session(_settings(), stt_model=None, tts_model=None)
+    assert session.stt is None and session.tts is None
+    try:
+        await session.start(agent=Agent(instructions="Test"), record=False)
+        await asyncio.wait_for(session.say("hello").wait_for_playout(), timeout=5)
+        assert any(item.text_content == "hello" for item in session.history.items if item.type == "message")
+    finally:
+        await session.aclose()
+
+
+@pytest.mark.asyncio
+async def test_missing_blaze_token_is_nonfatal_for_both_directions():
+    session = build_agent_session(_settings(
+        livekit_stt_provider="blaze", livekit_tts_provider="blaze", blaze_api_token=""
+    ))
+    assert session.stt is None and session.tts is None
+
+
+@pytest.mark.asyncio
+async def test_tts_adapter_owns_retries_and_uses_admin_timeout():
+    settings = _settings()
+    adapter = tts.FallbackAdapter([build_tts(settings), build_tts(settings)])
+    session = build_agent_session(settings, stt_model=None, tts_model=adapter, attempt_timeout_seconds=4)
+    assert session.stt is None and session.tts is adapter
+    assert session._conn_options.tts_conn_options.max_retry == 0
+    assert session._conn_options.tts_conn_options.timeout == 4
