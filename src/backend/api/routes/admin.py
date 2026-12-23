@@ -99,8 +99,8 @@ async def speech_health(authorization: str | None = Header(default=None)) -> dic
 
     await _require_admin(authorization)
     allowlist = get_speech_service().allowlist
-    stt_status = await probe_local_service(allowlist.local_stt_url)
-    tts_status = await probe_local_service(allowlist.local_tts_url, path="/health")
+    stt_status = await probe_local_service(allowlist.local_stt_url, path=allowlist.local_stt_health_path)
+    tts_status = await probe_local_service(allowlist.local_tts_url, path=allowlist.local_tts_health_path)
     return {
         "local_enabled": allowlist.local_enabled,
         "stt_local": stt_status.as_dict(),
