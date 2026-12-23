@@ -198,20 +198,9 @@ class LiveKitVoiceSettings(BaseSettings):
             "LIVEKIT_API_KEY_REQUIRED": self.livekit_api_key.get_secret_value(),
             "LIVEKIT_API_SECRET_REQUIRED": self.livekit_api_secret.get_secret_value(),
             "LIVEKIT_AGENT_NAME_REQUIRED": self.livekit_agent_name,
-            "LIVEKIT_STT_PROVIDER_REQUIRED": self.livekit_stt_provider,
-            "LIVEKIT_STT_MODEL_REQUIRED": self.stt_model_name,
             "LIVEKIT_LLM_MODEL_REQUIRED": self.llm_model_name,
-            "LIVEKIT_TTS_MODEL_REQUIRED": self.tts_model_name,
-            "LIVEKIT_TTS_VOICE_REQUIRED": self.tts_voice_name,
         }
-        # Blaze reports its own, more specific codes below; do not say the same thing twice.
-        if self.livekit_stt_provider == "blaze":
-            required.pop("LIVEKIT_STT_MODEL_REQUIRED")
-        if self.livekit_tts_provider == "blaze":
-            required.pop("LIVEKIT_TTS_MODEL_REQUIRED")
-            required.pop("LIVEKIT_TTS_VOICE_REQUIRED")
         errors = [code for code, value in required.items() if not value.strip()]
-        errors += self.blaze_errors(stt=self.livekit_stt_provider == "blaze", tts=self.livekit_tts_provider == "blaze")
         if self.livekit_llm_provider == "groq" and not self.groq_api_key.get_secret_value().strip():
             errors.append("GROQ_API_KEY_REQUIRED_FOR_GROQ_LLM")
         if self.livekit_url and not self.livekit_url.startswith(("ws://", "wss://")):
@@ -220,17 +209,21 @@ class LiveKitVoiceSettings(BaseSettings):
             errors.append("LIVEKIT_ENDPOINTING_MAX_MUST_NOT_BE_LOWER_THAN_MIN")
         if self.livekit_debug_transcripts and not self.livekit_debug_event_log:
             errors.append("LIVEKIT_DEBUG_TRANSCRIPTS_REQUIRES_EVENT_LOG")
-        if self.livekit_stt_provider == "google" and not self.google_cloud_project.strip():
-            errors.append("GOOGLE_CLOUD_PROJECT_REQUIRED_FOR_GOOGLE_STT")
-        if self.livekit_stt_provider == "google" and not self.google_stt_location.strip():
-            errors.append("GOOGLE_STT_LOCATION_REQUIRED_FOR_GOOGLE_STT")
-        if self.livekit_stt_provider == "elevenlabs" and not self.eleven_api_key.get_secret_value().strip():
-            errors.append("ELEVEN_API_KEY_REQUIRED_FOR_ELEVENLABS_STT")
-        if (
-            self.livekit_llm_provider == "openai" or self.livekit_tts_provider == "openai"
-        ) and not self.openai_api_key.get_secret_value().strip():
+        if self.livekit_llm_provider == "openai" and not self.openai_api_key.get_secret_value().strip():
             errors.append("OPENAI_API_KEY_REQUIRED_FOR_OPENAI_PROVIDER")
         return errors
+
+    def speech_configuration_report(self) -> dict[str, list[str]]:
+        """Nonfatal diagnostics for speech providers selected in the environment."""
+        errors = self.blaze_errors(stt=False, tts=self.livekit_tts_provider == "blaze")
+        if self.livekit_tts_provider != "blaze":
+            if not self.tts_model_name.strip():
+                errors.append("LIVEKIT_TTS_MODEL_REQUIRED")
+            if not self.tts_voice_name.strip():
+                errors.append("LIVEKIT_TTS_VOICE_REQUIRED")
+        if self.livekit_tts_provider == "openai" and not self.openai_api_key.get_secret_value().strip():
+            errors.append("OPENAI_API_KEY_REQUIRED_FOR_OPENAI_PROVIDER")
+        return {"stt": self.stt_configuration_errors(), "tts": errors}
 
     def stt_configuration_errors(self) -> list[str]:
         """Validate the standalone LiveKit STT path used by offline evaluation."""
