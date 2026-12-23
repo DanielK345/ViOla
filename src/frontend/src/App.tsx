@@ -51,8 +51,12 @@ function identityLine(user: AuthUser): string {
 
 function Session() {
   const { user, status, signOut } = useAuth()
-  const [entryScreen, setEntryScreen] = useState<'landing' | 'login'>('landing')
-  const [loginTab, setLoginTab] = useState<'customer' | 'staff'>('customer')
+  // Dev shortcuts only select the entry form. The authenticated user selects the console.
+  const mode = import.meta.env.MODE
+  const staff = mode === 'operator' || mode === 'admin'
+  const initialScreen = staff || mode === 'user' ? 'login' : 'landing'
+  const [entryScreen, setEntryScreen] = useState<'landing' | 'login'>(initialScreen)
+  const [loginTab, setLoginTab] = useState<'customer' | 'staff'>(staff ? 'staff' : 'customer')
   // A customer lands on home, not mid-call. `null` means home; a string (even
   // empty) means a call is open, and a non-empty one is said into it.
   const [callOpening, setCallOpening] = useState<string | null>(null)
@@ -106,7 +110,8 @@ function Session() {
       onSignOut={() => {
         signOut()
         setCallOpening(null)
-        setEntryScreen('landing')
+        setLoginTab(staff ? 'staff' : 'customer')
+        setEntryScreen(initialScreen)
       }}
       role={
         <span className="flex h-[30px] items-center gap-1.5 rounded-lg bg-[#1f7e7e] px-3 text-[12px] font-bold whitespace-nowrap text-white">
