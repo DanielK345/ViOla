@@ -1,11 +1,11 @@
 import { PhoneForwarded, RotateCcw, Undo2 } from 'lucide-react';
 
 /**
- * Hai lúc AloSM hỏi khách về tổng đài viên, và cái nút tương ứng của mỗi lúc.
+ * Hai lúc ViOla hỏi khách về tổng đài viên, và cái nút tương ứng của mỗi lúc.
  *
- * - `offer`: AloSM *gợi ý* chuyển tổng đài vì cùng một yêu cầu đã trượt nhiều
+ * - `offer`: ViOla *gợi ý* chuyển tổng đài vì cùng một yêu cầu đã trượt nhiều
  *   lần. Chưa có gì vào hàng chờ; «Chuyển» mới là câu «có», «Thử lại» là câu
- *   «không» và AloSM hỏi lại đúng câu đang dở. Nói «có» / «thử lại» thành lời
+ *   «không» và ViOla hỏi lại đúng câu đang dở. Nói «có» / «thử lại» thành lời
  *   cũng được — nút chỉ là đường tắt cho người đang nhìn màn hình.
  * - `waiting`: đã vào hàng chờ mà chưa ai nhận. «Quay lại trợ lý» rút yêu cầu
  *   và đơn đang dở được tiếp tục. Khi tổng đài viên đã nhận thì máy chủ từ
@@ -47,7 +47,7 @@ export function HandoffPrompt({
         </p>
         <p className="text-[12px] font-semibold text-[#8d6e03]">
           {offer
-            ? 'AloSM chưa hiểu được yêu cầu này. Chuyển tổng đài hoặc thử nói lại, tùy anh/chị.'
+            ? 'ViOla chưa hiểu được yêu cầu này. Chuyển tổng đài hoặc thử nói lại, tùy anh/chị.'
             : 'Nếu anh/chị tự đặt được, có thể quay lại với trợ lý bất cứ lúc nào trước khi tổng đài viên nhận.'}
         </p>
       </div>

@@ -175,7 +175,7 @@ class SlotsMixin:
             # machine gets the same `handoff_offer_after_failures` tries — a
             # low recognition score, an ambiguous address, an unclear intent.
             # An unclear intent once had none: a customer opening with "xin
-            # chào" was handed to an operator before AloSM had asked them
+            # chào" was handed to an operator before ViOla had asked them
             # anything.
             attempts = self._snapshot.intent_attempts + 1
             await self._update(intent_confidence=reading.intent_confidence, intent_attempts=attempts)

@@ -86,11 +86,11 @@ describe('EndCallDialog', () => {
   it('says nothing about voice when the button opened it', () => {
     render(<EndCallDialog hasBooking={false} onConfirm={() => {}} onCancel={() => {}} />)
 
-    expect(screen.queryByText(/AloSM vừa hỏi lại/)).toBeNull()
+    expect(screen.queryByText(/ViOla vừa hỏi lại/)).toBeNull()
   })
 
   it('names where the question came from when it came from speech', () => {
-    // The customer said «kết thúc cuộc gọi»; AloSM asked back and the gateway
+    // The customer said «kết thúc cuộc gọi»; ViOla asked back and the gateway
     // published `endRequest: 'PENDING'`, which is what opened this. A modal
     // appearing mid-sentence with no explanation reads as a glitch, and the
     // line also says the answer can be spoken — the dialog is not a demand to
@@ -104,7 +104,7 @@ describe('EndCallDialog', () => {
       />,
     )
 
-    expect(screen.getByText(/AloSM vừa hỏi lại/)).toBeTruthy()
+    expect(screen.getByText(/ViOla vừa hỏi lại/)).toBeTruthy()
     expect(screen.getByText(/trả lời bằng lời cũng được/)).toBeTruthy()
   })
 })

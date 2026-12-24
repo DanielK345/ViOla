@@ -226,7 +226,7 @@ class FakeHub:
 
 
 class FakeTools:
-    """``ConversationTools`` over in-memory providers (AloSM's ``ToolRegistry`` minus I/O)."""
+    """``ConversationTools`` over in-memory providers (ViOla's ``ToolRegistry`` minus I/O)."""
 
     def __init__(self, providers: SimpleNamespace, queue: FakeQueue, hub: FakeHub | None = None) -> None:
         self._providers = providers

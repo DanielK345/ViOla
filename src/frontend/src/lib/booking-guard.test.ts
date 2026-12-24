@@ -84,7 +84,7 @@ describe('evaluateBookingReadiness', () => {
     expect(evaluateBookingReadiness(snapshot({ status: 'EXECUTING_TOOL' })).allowed).toBe(false)
   })
 
-  it('blocks confirming while AloSM is still asking for the pickup time', () => {
+  it('blocks confirming while ViOla is still asking for the pickup time', () => {
     // Mirrors the server: a customer who asked to schedule must not get a car
     // dispatched right now because they reached for the booking button.
     const result = evaluateBookingReadiness(

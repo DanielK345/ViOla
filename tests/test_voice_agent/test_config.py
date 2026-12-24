@@ -15,10 +15,6 @@ def test_livekit_configuration_fails_closed_when_required_values_are_missing() -
         "LIVEKIT_URL_REQUIRED",
         "LIVEKIT_API_KEY_REQUIRED",
         "LIVEKIT_API_SECRET_REQUIRED",
-        "BLAZE_API_BASE_URL_REQUIRED",
-        "BLAZE_API_TOKEN_REQUIRED",
-        "BLAZE_TTS_MODEL_REQUIRED",
-        "BLAZE_SPEAKER_ID_REQUIRED",
         "GROQ_API_KEY_REQUIRED_FOR_GROQ_LLM",
     ]
     with pytest.raises(ValueError, match="LIVEKIT_URL_REQUIRED"):
@@ -61,7 +57,7 @@ def test_livekit_accepts_complete_native_pipeline_configuration() -> None:
     assert config.voice_transcript_rewrite_timeout_seconds == 2.0
     assert config.voice_transcript_rewrite_reasoning_effort == "low"
     assert config.voice_transcript_rewrite_context_window_turns == 3
-    assert str(config.livekit_debug_log_dir) == "logs/livekit"
+    assert config.livekit_debug_log_dir.as_posix() == "logs/livekit"
     config.require_configured()
 
 
@@ -110,7 +106,8 @@ def test_openai_llm_provider_requires_its_own_api_key() -> None:
 def test_openai_tts_provider_requires_its_own_api_key() -> None:
     config = settings(livekit_tts_provider="openai", openai_api_key="")
 
-    assert "OPENAI_API_KEY_REQUIRED_FOR_OPENAI_PROVIDER" in config.configuration_errors()
+    assert "OPENAI_API_KEY_REQUIRED_FOR_OPENAI_PROVIDER" in config.speech_configuration_report()["tts"]
+    assert "OPENAI_API_KEY_REQUIRED_FOR_OPENAI_PROVIDER" not in config.configuration_errors()
 
 
 def test_standalone_google_stt_benchmark_does_not_require_llm_or_tts() -> None:
@@ -185,11 +182,11 @@ def test_the_default_speech_stack_is_blaze_stt_and_tts_with_a_groq_llm() -> None
 def test_blaze_and_groq_each_name_exactly_what_is_missing() -> None:
     config = settings(**{**BLAZE_AND_GROQ, "blaze_api_token": "", "blaze_speaker_id": "", "groq_api_key": ""})
 
-    assert config.configuration_errors() == [
-        "BLAZE_API_TOKEN_REQUIRED",
-        "BLAZE_SPEAKER_ID_REQUIRED",
-        "GROQ_API_KEY_REQUIRED_FOR_GROQ_LLM",
-    ]
+    assert config.configuration_errors() == ["GROQ_API_KEY_REQUIRED_FOR_GROQ_LLM"]
+    assert config.speech_configuration_report() == {
+        "stt": ["BLAZE_API_TOKEN_REQUIRED"],
+        "tts": ["BLAZE_API_TOKEN_REQUIRED", "BLAZE_SPEAKER_ID_REQUIRED"],
+    }
 
 
 def test_blaze_rejects_an_unsupported_stt_model_language_or_url() -> None:
@@ -198,7 +195,7 @@ def test_blaze_rejects_an_unsupported_stt_model_language_or_url() -> None:
     )
 
     assert {"BLAZE_STT_MODEL_UNSUPPORTED", "BLAZE_STT_LANGUAGE_UNSUPPORTED", "BLAZE_API_BASE_URL_INVALID"} <= set(
-        config.configuration_errors()
+        config.speech_configuration_report()["stt"]
     )
 
 

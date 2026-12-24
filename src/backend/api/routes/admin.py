@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from src.backend.api.routes.handoffs import _authenticated_user
 from src.backend.repositories.persistence.runtime_settings import SettingVersionConflictError
 from src.backend.services.speech_settings_service import SpeechSettingsService
+from src.voice_agent.config import get_livekit_voice_settings
 from src.voice_agent.speech.health import probe_local_service
 from src.voice_agent.speech.settings import PROVIDERS, SpeechSettings, SpeechSettingsError
 
@@ -99,10 +100,11 @@ async def speech_health(authorization: str | None = Header(default=None)) -> dic
 
     await _require_admin(authorization)
     allowlist = get_speech_service().allowlist
-    stt_status = await probe_local_service(allowlist.local_stt_url)
-    tts_status = await probe_local_service(allowlist.local_tts_url, path="/health")
+    stt_status = await probe_local_service(allowlist.local_stt_url, path=allowlist.local_stt_health_path)
+    tts_status = await probe_local_service(allowlist.local_tts_url, path=allowlist.local_tts_health_path)
     return {
         "local_enabled": allowlist.local_enabled,
+        "speech_configuration_report": get_livekit_voice_settings().speech_configuration_report(),
         "stt_local": stt_status.as_dict(),
         "tts_local": tts_status.as_dict(),
         "known_providers": [provider.id for provider in PROVIDERS],

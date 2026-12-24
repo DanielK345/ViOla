@@ -28,7 +28,7 @@ export interface CallController {
    * The prototype's header has this toggle and it silences `speechSynthesis`.
    * v1 shipped it as local component state that changed an icon and nothing
    * else — a dead control, which is worse than no control, because the
-   * customer presses it and AloSM keeps talking.
+   * customer presses it and ViOla keeps talking.
    */
   audioMuted: boolean
   /** LiveKit microphone state; absent on the text-only transport. */
@@ -68,7 +68,7 @@ export interface CallController {
    * `recoverable: false`, which is nearly none of them. The call does survive
    * a recoverable error, but "survives" is not "unaffected": the customer is
    * being transferred, or hearing nothing, and had no way to tell that from
-   * the app having frozen. AloSM says most of these out loud too; this is the
+   * the app having frozen. ViOla says most of these out loud too; this is the
    * copy for the one case where it cannot, which is TTS itself failing.
    */
   serviceError: string | null
@@ -95,9 +95,9 @@ export interface CallController {
   chooseSchedule: (kind: ScheduleKind, text?: string, pickupAtMs?: number) => Promise<void>
   confirmBooking: () => Promise<void>
   escalate: (reason: HandoffReason) => Promise<void>
-  /** «Chuyển»: yes to AloSM's suggestion of an operator (`snapshot.handoffOffer`). */
+  /** «Chuyển»: yes to ViOla's suggestion of an operator (`snapshot.handoffOffer`). */
   acceptHandoffOffer: () => Promise<void>
-  /** «Thử lại»: no to the suggestion; AloSM carries on from where it was. */
+  /** «Thử lại»: no to the suggestion; ViOla carries on from where it was. */
   declineHandoffOffer: () => Promise<void>
   /**
    * «Quay lại trợ lý»: leave the operator queue while nobody has taken the

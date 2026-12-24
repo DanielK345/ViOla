@@ -129,13 +129,13 @@ def detect_handoff_request(utterance: str) -> bool:
 
 
 class SelfIntroKind(StrEnum):
-    """Which half of «AloSM là ai / làm được gì» the customer asked for."""
+    """Which half of «ViOla là ai / làm được gì» the customer asked for."""
 
     IDENTITY = "IDENTITY"
     CAPABILITY = "CAPABILITY"
 
 
-#: What AloSM *can do*. Checked before the identity phrases below, because
+#: What ViOla *can do*. Checked before the identity phrases below, because
 #: "bạn là ai, làm được gì" is really the capability question — naming the two
 #: things on offer is the half that moves the call forward.
 _CAPABILITY_PHRASES = (
@@ -154,32 +154,32 @@ _CAPABILITY_PHRASES = (
 )
 
 
-#: Who AloSM *is*. "ai lập trình ra bạn" is deliberately absent from both
+#: Who ViOla *is*. "ai lập trình ra bạn" is deliberately absent from both
 #: tiers: it asks which vendor and which model are behind the voice, which is
-#: not AloSM's to disclose. The scope guard still refuses that one.
+#: not ViOla's to disclose. The scope guard still refuses that one.
 _IDENTITY_PHRASES = (
     "ban la ai",
     "ban ten gi",
     "ten ban la gi",
     "ban ten la gi",
-    "alosm la ai",
-    "alosm la gi",
+    "viola la ai",
+    "viola la gi",
     "gioi thieu ve ban",
     "gioi thieu ban than",
-    "gioi thieu ve alosm",
+    "gioi thieu ve viola",
     "gioi thieu ve minh",
     "tu gioi thieu",
     "who are you",
-    "what is alosm",
+    "what is viola",
     "introduce yourself",
 )
 
 
 def detect_self_introduction_request(utterance: str) -> SelfIntroKind | None:
-    """Whether the customer asked who AloSM is, or what AloSM can do.
+    """Whether the customer asked who ViOla is, or what ViOla can do.
 
     ``src.core.engine.guardrails.scope`` lists most of these phrases too, and that is not
-    a contradiction — that list is what AloSM must not *serve*, and the machine
+    a contradiction — that list is what ViOla must not *serve*, and the machine
     now consults it only after this detector has declined. Answering "xin lỗi,
     tôi chỉ hỗ trợ đặt xe" to "bạn là ai" refuses the one question the agent
     is better placed to answer than anybody.
@@ -188,7 +188,7 @@ def detect_self_introduction_request(utterance: str) -> SelfIntroKind | None:
     to negate here, and a bare "ai" or "gì" as a whole turn is an answer to
     something else far more often than it is this question.
     """
-    text = normalize_query(utterance)
+    text = normalize_query(utterance).replace("vi o la", "viola")
     if not text:
         return None
     if any(phrase in text for phrase in _CAPABILITY_PHRASES):

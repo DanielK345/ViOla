@@ -19,11 +19,11 @@ export const BARGE_IN_RMS = 0.05
  *
  * A single loud frame is not speech. Laptop speakers bleed into the microphone,
  * echo cancellation is imperfect, and a cough or a door is enough to cross the
- * threshold once — each of which cuts AloSM off mid-sentence
+ * threshold once — each of which cuts ViOla off mid-sentence
  * (`docs/claude-mvp-demo-guide.md` §9 warns against trusting the raw level).
  * Requiring the level to hold costs a quarter second of barge-in latency and
  * removes the whole class of brief false positives. At 40 ms — one or two audio
- * callbacks — AloSM was interrupted by the sound of her own voice.
+ * callbacks — ViOla was interrupted by the sound of her own voice.
  */
 export const BARGE_IN_SUSTAIN_MS = 250
 

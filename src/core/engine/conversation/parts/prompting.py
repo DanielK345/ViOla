@@ -101,7 +101,7 @@ class PromptingMixin:
             await self._update(last_error="Không lấy được giá cước.")
             # Why, then who — see ``prompts.FARE_LOOKUP_DOWN``. The customer
             # has just picked a car and is waiting for a number; a silent
-            # transfer reads as AloSM having given up on them.
+            # transfer reads as ViOla having given up on them.
             await self._say(prompts.FARE_LOOKUP_DOWN)
             await self._escalate(HandoffReason.TOOL_FAILURE)
             return

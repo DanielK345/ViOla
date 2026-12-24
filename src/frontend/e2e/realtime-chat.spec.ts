@@ -29,7 +29,7 @@ const CUSTOMER_PHONE = '0912345678'
 // computed the same way the server will, not guessed.
 const MASKED_PHONE = '0912***678'
 const DEMO_OTP = '123456'
-const OPERATOR_PASSWORD = 'alosm-demo'
+const OPERATOR_PASSWORD = 'viola-demo'
 
 function composerOn(page: Page) {
   // Not a placeholder-text locator on purpose: the same field's placeholder
@@ -130,7 +130,7 @@ test.describe('Realtime two-way human chat (Phase 2)', () => {
     // Scoped to the live-chat panel specifically, on both sides — not a
     // bare page-wide `getByText`. An operator message is also `lastAgentLineOf`
     // (call-view-model.ts already treats `role: 'operator'` like `role:
-    // 'agent'` for the customer's single "what did AloSM/the operator just
+    // 'agent'` for the customer's single "what did ViOla/the operator just
     // say" speech bubble, predating this feature), so the same text
     // legitimately renders twice on the customer's screen — a real,
     // pre-existing UI behavior, not a bug to work around by relaxing the

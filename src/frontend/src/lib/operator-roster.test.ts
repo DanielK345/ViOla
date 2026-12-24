@@ -230,7 +230,7 @@ describe('tallyHandled', () => {
     expect(handledCountFor(operator({ employeeId: 'TD-02' }), counts)).toBe(1)
   })
 
-  it('counts a call AloSM finished alone for nobody', () => {
+  it('counts a call ViOla finished alone for nobody', () => {
     const counts = tallyHandled([log(null), log('  ')])
 
     expect(counts.size).toBe(0)

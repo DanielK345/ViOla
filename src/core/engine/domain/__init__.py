@@ -1,4 +1,4 @@
-"""AloSM domain layer: entities, value objects, typed tool contracts.
+"""ViOla domain layer: entities, value objects, typed tool contracts.
 
 Depends on nothing but Pydantic. It must never import the API or
 provider layers — that direction is what keeps the business rules testable

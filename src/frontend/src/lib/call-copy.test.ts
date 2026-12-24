@@ -88,7 +88,7 @@ describe('quickSaysFor', () => {
    * affordance is back, and what is worth asserting is that it is *offered*
    * where a customer needs it.
    */
-  it('offers a way to ask AloSM to repeat, exactly where it is needed', () => {
+  it('offers a way to ask ViOla to repeat, exactly where it is needed', () => {
     for (const status of ADDRESS_COLLECTING_STATES) {
       expect(texts(status)).toContain('Nhắc lại giúp tôi')
     }
@@ -121,13 +121,13 @@ describe('statusLead', () => {
 
   it('reports the connection before it reports the turn', () => {
     expect(statusLead(snapshot('CONNECTING'), { speaking: true, listening: true })).toBe(
-      'Đang kết nối tới AloSM',
+      'Đang kết nối tới ViOla',
     )
   })
 
   it('gives the turn to the agent while audio is playing', () => {
     expect(statusLead(snapshot('COLLECTING_PICKUP'), { speaking: true, listening: true })).toBe(
-      'AloSM đang nói',
+      'ViOla đang nói',
     )
   })
 

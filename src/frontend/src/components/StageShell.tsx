@@ -1,5 +1,6 @@
 import React from 'react';
 import { LogOut, Mic } from 'lucide-react';
+import { isOfflineMode } from '@/lib/config';
 
 interface StageShellProps {
   children: React.ReactNode;
@@ -35,7 +36,7 @@ export const StageShell: React.FC<StageShellProps> = ({ children, role, identity
           <div className="w-6 h-6 rounded-[7px] bg-[#40c0c0] grid place-items-center text-[#06282a]">
             <Mic size={14} />
           </div>
-          <span className="text-sm font-extrabold tracking-tight text-[#08383a]">AloSM</span>
+          <span className="text-sm font-extrabold tracking-tight text-[#08383a]">ViOla</span>
           <span className="text-[12px] font-medium text-[#456669] hidden sm:inline">
             Đặt xe bằng giọng nói
           </span>
@@ -44,12 +45,14 @@ export const StageShell: React.FC<StageShellProps> = ({ children, role, identity
         {role}
 
         <div className="ml-auto flex flex-none items-center gap-2.5">
-          <span
-            className="rounded-full border border-[#e6c78f] bg-[#fdf1df] px-2 py-0.5 text-[12px] font-bold text-[#9c5a00]"
-            title="Bản trình diễn: không có gateway, mọi số liệu là hằng số trong mã nguồn"
-          >
-            Mô phỏng
-          </span>
+          {isOfflineMode && (
+            <span
+              className="rounded-full border border-[#e6c78f] bg-[#fdf1df] px-2 py-0.5 text-[12px] font-bold text-[#9c5a00]"
+              title="Bản trình diễn: không có gateway, mọi số liệu là hằng số trong mã nguồn"
+            >
+              Mô phỏng
+            </span>
+          )}
 
           {identity && (
             <span className="hidden text-[0.75rem] font-semibold text-[#186a6a] sm:inline">

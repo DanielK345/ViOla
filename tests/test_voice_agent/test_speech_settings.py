@@ -22,9 +22,10 @@ def ids(chain) -> list[str]:  # type: ignore[no-untyped-def]
 
 
 def test_each_mode_filters_the_same_order_differently():
-    order = ["livekit-inference", "zipformer"]
-    assert ids(resolve_chain(order, "auto")) == ["livekit-inference", "zipformer"]
-    assert ids(resolve_chain(order, "cloud")) == ["livekit-inference"]
+    order = SpeechSettings().stt_order
+    assert SpeechSettings().tts_order == ["blaze-tts", "vieneu"]
+    assert ids(resolve_chain(order, "auto")) == ["blaze-stt", "zipformer"]
+    assert ids(resolve_chain(order, "cloud")) == ["blaze-stt"]
     assert ids(resolve_chain(order, "local")) == ["zipformer"]
 
 
@@ -39,6 +40,7 @@ def test_the_defaults_are_always_valid():
 def test_local_providers_are_not_selectable_until_the_environment_enables_them():
     with pytest.raises(SpeechSettingsError, match="không được phép"):
         validate_speech_settings(SpeechSettings(), allow(local_enabled=False))
+    assert "zipformer" not in ids(allow(local_enabled=False).providers_for("stt"))
     cloud_only = SpeechSettings(
         stt_order=["livekit-inference"], tts_order=["google-gemini-tts", "google-chirp3hd"]
     )
@@ -64,3 +66,13 @@ def test_a_value_outside_the_allowlist_is_refused_with_a_readable_reason(change,
 def test_the_model_refuses_fields_that_could_carry_a_url_or_key():
     with pytest.raises(ValueError):
         SpeechSettings(base_url="http://169.254.169.254/")  # type: ignore[call-arg]
+
+
+def test_saved_pre_blaze_order_is_preserved():
+    from src.backend.services.speech_settings_service import SpeechSettingsService
+
+    old = SpeechSettings(stt_order=["livekit-inference", "zipformer"],
+                         tts_order=["google-gemini-tts", "google-chirp3hd", "vieneu"])
+    result = SpeechSettingsService(allowlist=allow())._decode({"version": 7, "value": old.model_dump()})
+    assert result.source == "database"
+    assert result.settings == old

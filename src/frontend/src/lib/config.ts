@@ -14,10 +14,10 @@ function num(value: string | undefined, fallback: number): number {
 const env = import.meta.env
 const httpOrigin = typeof location === 'undefined' ? 'http://localhost:8000' : location.origin
 const wsOrigin = httpOrigin.replace(/^http/, 'ws')
-const goongMaptilesKey = env.VITE_GOONG_MAPTILES_KEY?.trim()
+const goongMaptilesKey = import.meta.env.VITE_GOONG_MAPTILES_KEY?.trim()
 
 export const config = {
-  apiMode: (env.VITE_API_MODE as 'fake' | 'http') ?? 'http',
+  apiMode: (import.meta.env.VITE_API_MODE as 'fake' | 'http') ?? 'http',
   apiBaseUrl: env.VITE_API_BASE_URL ?? '/api/v1',
   wsBaseUrl: env.VITE_WS_BASE_URL ?? wsOrigin,
   sttConfidenceThreshold: num(env.VITE_STT_CONFIDENCE_THRESHOLD, 0.8),

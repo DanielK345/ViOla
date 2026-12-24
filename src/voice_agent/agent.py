@@ -1,4 +1,4 @@
-"""The single AloSM agent used by the LiveKit-native runtime."""
+"""The single ViOla agent used by the LiveKit-native runtime."""
 
 import logging
 
@@ -70,7 +70,7 @@ class AloSMAgent(CoreTurnMixin, HandoffToolsMixin, CancelToolsMixin, PostBooking
             )
         super().__init__(
             instructions=(
-                "Bạn là tổng đài viên giọng nói AloSM nói tiếng Việt. "
+                "Bạn là tổng đài viên giọng nói ViOla nói tiếng Việt. "
                 "Trả lời tự nhiên, lịch sự và ngắn gọn, thường không quá hai câu. "
                 "Luôn dùng từ ngữ phù hợp để đọc thành tiếng: gọi khách là bạn hoặc quý khách; "
                 "không dùng dấu gạch chéo, chữ viết tắt hay mã enum trong câu trả lời. "

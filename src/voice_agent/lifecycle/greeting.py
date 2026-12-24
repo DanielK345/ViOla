@@ -28,6 +28,6 @@ def request_initial_greeting(
         return
 
     session.say(
-        "Chào bạn, tôi là tổng đài viên AloSM. Bạn vui lòng cho biết yêu cầu đặt xe của mình nhé?",
+        "Chào bạn, tôi là tổng đài viên ViOla. Bạn vui lòng cho biết yêu cầu đặt xe của mình nhé?",
         allow_interruptions=True,
     )

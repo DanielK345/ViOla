@@ -1,4 +1,4 @@
-"""LiveKit AgentServer worker for the AloSM voice runtime."""
+"""LiveKit AgentServer worker for the ViOla voice runtime."""
 
 from __future__ import annotations
 
@@ -12,13 +12,13 @@ from livekit.agents import (
     JobProcess,
     cli,
     inference,
-    stt,
     vad,
 )
 from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions, TextInputOptions
 
 from src.backend.services.knowledge_service import KnowledgeService
 from src.backend.services.pricing_service import PricingService
+from src.backend.services.speech_settings_service import SpeechSettingsService
 from src.voice_agent.agent import AloSMAgent
 from src.voice_agent.booking_core.factory import make_core_factory
 from src.voice_agent.config import get_livekit_voice_settings
@@ -28,12 +28,13 @@ from src.voice_agent.lifecycle.greeting import request_initial_greeting
 from src.voice_agent.lifecycle.operator_takeover import register_operator_takeover
 from src.voice_agent.lifecycle.provider_failure import register_provider_failure_sync
 from src.voice_agent.lifecycle.text_input import _handle_text_input
-from src.voice_agent.model_factory import build_stt, tts_voice_map
+from src.voice_agent.model_factory import build_stt_chain, build_tts_chain
 from src.voice_agent.observability import LiveKitSessionObserver, SessionEventLog
 from src.voice_agent.persistence import DatabaseVoiceStateStore, VoiceStateStore
 from src.voice_agent.restore import restore_session_data
 from src.voice_agent.session_data import AloSMSessionData
 from src.voice_agent.session_factory import build_agent_session, build_session_data
+from src.voice_agent.speech.settings import SpeechAllowlist
 from src.voice_agent.state_sync import publish_booking_state
 from src.voice_agent.transcript_rewrite import build_transcript_rewriter
 from src.voice_agent.worker_logging import _configure_worker_console_logging
@@ -46,7 +47,6 @@ logger = logging.getLogger(__name__)
 _STATE_STORE_KEY = "alosm_voice_state_store"
 _PROCESS_STORE_READY_KEY = "alosm_process_store_ready"
 _PREWARMED_VAD_KEY = "alosm_prewarmed_vad"
-_PREWARMED_STT_KEY = "alosm_prewarmed_stt"
 _PREWARMED_KNOWLEDGE_KEY = "alosm_prewarmed_knowledge"
 _PREWARMED_PRICING_KEY = "alosm_prewarmed_pricing"
 
@@ -90,12 +90,7 @@ def prepare_process(proc: JobProcess) -> None:
     )
 
     proc.userdata[_STATE_STORE_KEY] = DatabaseVoiceStateStore()
-    # LiveKit keeps idle job processes warm specifically so model/plugin setup is
-    # not paid after a participant is waiting. The ElevenLabs plugin validates
-    # its direct API credentials synchronously; its streaming client is still
-    # opened later on the RTC job's event loop.
     proc.userdata[_PREWARMED_VAD_KEY] = inference.VAD(model="silero")
-    proc.userdata[_PREWARMED_STT_KEY] = build_stt(_server_settings)
     # Policy and pricing catalogs are local, validated and static for the
     # process lifetime. Load them during LiveKit prewarm so a FAQ turn never
     # adds file I/O or catalog validation latency to the first user request.
@@ -115,11 +110,6 @@ def _process_state_store(ctx: JobContext) -> DatabaseVoiceStateStore:
 def _process_vad(ctx: JobContext) -> vad.VAD | None:
     model = ctx.proc.userdata.get(_PREWARMED_VAD_KEY)
     return model if isinstance(model, vad.VAD) else None
-
-
-def _process_stt(ctx: JobContext) -> stt.STT | None:
-    model = ctx.proc.userdata.get(_PREWARMED_STT_KEY)
-    return model if isinstance(model, stt.STT) else None
 
 
 async def _connect_room_early(ctx: JobContext) -> float:
@@ -244,7 +234,6 @@ async def alosm_voice_session(ctx: JobContext) -> None:
         milestone="process_setup_status",
         state_store_ready=bool(ctx.proc.userdata.get(_PROCESS_STORE_READY_KEY)),
         vad_prewarmed=_process_vad(ctx) is not None,
-        stt_prewarmed=_process_stt(ctx) is not None,
         knowledge_prewarmed=knowledge_service is not None,
         pricing_prewarmed=pricing_service is not None,
     )
@@ -262,11 +251,25 @@ async def alosm_voice_session(ctx: JobContext) -> None:
     await asyncio.sleep(0)
     session_build_started = time.monotonic()
     try:
+        vad_model = _process_vad(ctx) or inference.VAD(model="silero")
+        allow = SpeechAllowlist()
+        effective = await SpeechSettingsService(allowlist=allow).get(use_cache=True)
+        speech = effective.settings
+        (stt_model, stt_ids), (tts_model, tts_ids) = await asyncio.gather(
+            build_stt_chain(settings, allow, speech, vad=vad_model),
+            build_tts_chain(settings, allow, speech),
+        )
+        logger.info(
+            "speech.chain_selected stt=%s tts=%s version=%s source=%s",
+            stt_ids, tts_ids, effective.version, effective.source,
+        )
         session = build_agent_session(
             settings,
             userdata=userdata,
-            vad_model=_process_vad(ctx),
-            stt_model=_process_stt(ctx),
+            vad_model=vad_model,
+            stt_model=stt_model,
+            tts_model=tts_model,
+            attempt_timeout_seconds=speech.attempt_timeout_seconds,
         )
     except BaseException:
         restore_task.cancel()
@@ -287,18 +290,30 @@ async def alosm_voice_session(ctx: JobContext) -> None:
     )
     drain_provider_failures = register_provider_failure_sync(session, state_store)
     ctx.add_shutdown_callback(drain_provider_failures)
-    LiveKitSessionObserver(event_log, tts_voices=tts_voice_map(settings)).register(session)
+    chirp_voice = (
+        settings.livekit_tts_voice if settings.livekit_tts_model == "chirp_3"
+        else settings.livekit_google_tts_fallback_voice
+    )
+    voices = {
+        "blaze-tts": (settings.blaze_tts_model, settings.blaze_speaker_id),
+        "google-gemini-tts": (settings.livekit_tts_model, settings.livekit_tts_voice),
+        "google-chirp3hd": ("chirp_3", chirp_voice),
+        "vieneu": (allow.local_tts_model, speech.local_tts_voice),
+    }
+    selected_voices = dict(voices[provider_id] for provider_id in tts_ids)
+    LiveKitSessionObserver(event_log, tts_voices=selected_voices).register(session)
+    primary_model, primary_voice = voices[tts_ids[0]] if tts_ids else (None, None)
     register_room_audio_track_logging(ctx, event_log)
     event_log.emit(
         "session_configured",
-        stt_provider=settings.livekit_stt_provider,
-        stt_model=settings.stt_model_name,
+        stt_provider=stt_ids[0] if stt_ids else None,
+        stt_model=stt_model.model if stt_model else None,
         stt_language=settings.stt_language_code,
         llm_provider=settings.livekit_llm_provider,
         llm_model=settings.llm_model_name,
-        tts_provider=settings.livekit_tts_provider,
-        tts_model=settings.tts_model_name,
-        tts_voice=settings.tts_voice_name,
+        tts_provider=tts_ids[0] if tts_ids else None,
+        tts_model=primary_model,
+        tts_voice=primary_voice,
         tts_language=settings.livekit_tts_language,
         turn_detection=settings.livekit_turn_detection,
         endpointing_mode=settings.livekit_endpointing_mode,
@@ -334,7 +349,8 @@ async def alosm_voice_session(ctx: JobContext) -> None:
                 # opt-in because its plugin is separately metered and not installed.
                 auto_gain_control=True,
                 pre_connect_audio=True,
-            ),
+            ) if stt_model is not None else False,
+            audio_output=tts_model is not None,
             close_on_disconnect=True,
             delete_room_on_close=settings.livekit_delete_room_on_close,
         ),

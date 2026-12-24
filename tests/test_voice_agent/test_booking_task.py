@@ -253,7 +253,7 @@ async def test_agent_vehicle_options_tool_reads_pricing_catalog_without_quote() 
     result = await AloSMAgent().get_vehicle_options()
 
     assert '"pricing_status": "DEMO"' in result
-    assert '"display_name": "AloSM Car 4 chỗ"' in result
+    assert '"display_name": "ViOla Car 4 chỗ"' in result
     assert '"luggage_capacity":' in result
     assert '"fare_amount"' not in result
 

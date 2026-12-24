@@ -9,6 +9,8 @@ import { DemoSignInHint } from './DemoSignInHint'
 
 type Tab = 'customer' | 'staff'
 
+const staffLabels: Record<string, string> = { admin: 'Quản trị', operator: 'Tổng đài viên' }
+
 interface LoginScreenProps {
   initialTab: Tab
   onBack: () => void
@@ -94,7 +96,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ initialTab, onBack }) 
           {(
             [
               ['customer', 'Khách hàng'],
-              ['staff', 'Nội bộ'],
+              ['staff', staffLabels[import.meta.env.MODE] ?? 'Nội bộ'],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -427,7 +429,7 @@ const StaffLogin: React.FC<{
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            hint={isOfflineMode ? 'Chế độ mô phỏng: mật khẩu alosm-demo.' : undefined}
+            hint={isOfflineMode ? 'Chế độ mô phỏng: mật khẩu viola-demo.' : undefined}
           />
           <SubmitBtn type="submit" disabled={pending || employeeId.trim().length === 0 || !password}>
             {pending ? 'Đang đăng nhập…' : 'Đăng nhập'}

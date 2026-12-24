@@ -46,7 +46,7 @@ _FILLER_LEADING = frozenset(
         "em",
         "minh",
         "cau",
-        "alosm",
+        "viola",
         "oi",
         "a",
         "day",
@@ -241,7 +241,7 @@ def detect_cancel_ride_request(utterance: str) -> bool:
 
     Deliberately separate from :func:`detect_end_call_request`. Before a ride
     exists the two amount to the same thing and the machine treats them alike.
-    **After** one exists they do not: AloSM has no way to cancel a booked ride
+    **After** one exists they do not: ViOla has no way to cancel a booked ride
     — there is no such tool and no such command — so answering "vâng, đã hủy"
     would tell the customer a car is not coming when it is. That case goes to
     a human (``HandoffReason.UNSUPPORTED_REQUEST``).

@@ -33,9 +33,12 @@ class ProviderInfo(BaseModel):
 
 # The only providers the worker knows how to build. Adding one means adding a builder, not editing a setting.
 PROVIDERS: tuple[ProviderInfo, ...] = (
+    ProviderInfo(id="blaze-stt", component="stt", kind="cloud", label="Blaze STT"),
+    ProviderInfo(id="elevenlabs-stt", component="stt", kind="cloud", label="ElevenLabs STT"),
     ProviderInfo(id="livekit-inference", component="stt", kind="cloud", label="LiveKit Inference (Deepgram Nova-3)"),
     ProviderInfo(id="google-stt", component="stt", kind="cloud", label="Google Cloud Speech"),
     ProviderInfo(id="zipformer", component="stt", kind="local", label="ZipFormer 30M (local, offline)"),
+    ProviderInfo(id="blaze-tts", component="tts", kind="cloud", label="Blaze TTS"),
     ProviderInfo(id="google-gemini-tts", component="tts", kind="cloud", label="Google Gemini TTS"),
     ProviderInfo(id="google-chirp3hd", component="tts", kind="cloud", label="Google Chirp 3 HD"),
     ProviderInfo(id="vieneu", component="tts", kind="local", label="VieNeu-TTS v3 Turbo (local)"),
@@ -53,7 +56,10 @@ class SpeechAllowlist(BaseSettings):
     #: Where the local services listen. Environment only: an admin can never point the worker elsewhere.
     local_stt_url: str = ""
     local_tts_url: str = ""
-    #: Preset voices the local TTS may use. Voice cloning is never offered.
+    local_tts_model: str = "vieneu-v3-turbo"
+    local_stt_health_path: str = "/health/ready"
+    local_tts_health_path: str = "/health"
+    #: Must match GET /v1/voices. Preset voices the local TTS may use. Voice cloning is never offered.
     local_tts_voices: tuple[str, ...] = ("Mai Anh",)
     #: Bounds on the numbers an admin may enter.
     max_attempt_timeout_seconds: float = 30.0
@@ -75,8 +81,8 @@ class SpeechSettings(BaseModel):
     stt_mode: Mode = "auto"
     tts_mode: Mode = "auto"
     #: Preference order. A mode filters this list; it never adds a provider that is not in it.
-    stt_order: list[str] = Field(default_factory=lambda: ["livekit-inference", "zipformer"])
-    tts_order: list[str] = Field(default_factory=lambda: ["google-gemini-tts", "google-chirp3hd", "vieneu"])
+    stt_order: list[str] = Field(default_factory=lambda: ["blaze-stt", "zipformer"])
+    tts_order: list[str] = Field(default_factory=lambda: ["blaze-tts", "vieneu"])
     local_tts_voice: str = "Mai Anh"
     #: How long one provider may take before the next is tried.
     attempt_timeout_seconds: float = Field(default=8.0, gt=0)

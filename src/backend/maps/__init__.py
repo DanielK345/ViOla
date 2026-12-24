@@ -1,7 +1,7 @@
-"""AloSM Maps subsystem — geocoding, routing, service area and place resolution.
+"""ViOla Maps subsystem — geocoding, routing, service area and place resolution.
 
 Architecture:
-    Frontend/Agent → AloSM API → MapsService → GeocodingProvider / RoutingProvider
+    Frontend/Agent → ViOla API → MapsService → GeocodingProvider / RoutingProvider
                                                        ↓                  ↓
                                                    Nominatim           OSRM
                                                        ↓                  ↓

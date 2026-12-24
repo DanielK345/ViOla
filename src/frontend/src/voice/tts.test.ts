@@ -104,7 +104,7 @@ describe('createBrowserTts', () => {
     const tts = createBrowserTts()
     // A queued utterance the browser never started fires no event of its own,
     // so nothing but `cancelAll` will ever settle the second handle — and the
-    // call screen waits on these to stop showing AloSM as speaking.
+    // call screen waits on these to stop showing ViOla as speaking.
     const settled: string[] = []
     void tts.speak('Câu một.').done.then(() => settled.push('một'))
     void tts.speak('Câu hai.').done.then(() => settled.push('hai'))

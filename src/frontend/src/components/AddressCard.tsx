@@ -23,7 +23,7 @@ export const AddressCard: React.FC<AddressCardProps> = ({
             {kind}
           </span>
           <span className="block mt-1 text-[0.95rem] font-normal text-[#456669]">
-            AloSM sẽ hỏi anh/chị bằng giọng nói...
+            ViOla sẽ hỏi anh/chị bằng giọng nói...
           </span>
         </div>
         <span className="inline-flex items-center text-[0.75rem] font-bold py-1 px-3 rounded-full bg-[#f2fbfb] border border-[#d3e9e9] text-[#456669]">

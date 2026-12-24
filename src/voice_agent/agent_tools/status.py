@@ -69,7 +69,7 @@ class StatusToolsMixin:
     async def search_knowledge(self, query: str, top_k: int = 3) -> str:
         """Tra cứu chính sách và câu hỏi thường gặp đã được phê duyệt.
 
-        Gọi khi khách hỏi về chính sách AloSM, hành lý, phụ phí, điều kiện sử
+        Gọi khi khách hỏi về chính sách ViOla, hành lý, phụ phí, điều kiện sử
         dụng hoặc thông tin dịch vụ không gắn với một lộ trình cụ thể. Đây là
         tra cứu cục bộ, chỉ đọc, trên policy catalog có phiên bản. Chỉ trả lời
         dựa trên results mà tool cung cấp và nói rõ khi không có kết quả phù
@@ -134,7 +134,7 @@ class StatusToolsMixin:
     async def get_vehicle_options(self) -> str:
         """Liệt kê các loại xe và sức chứa hành lý trong pricing catalog.
 
-        Gọi khi khách hỏi AloSM có những loại xe nào, mỗi loại chở được bao
+        Gọi khi khách hỏi ViOla có những loại xe nào, mỗi loại chở được bao
         nhiêu người hoặc bao nhiêu hành lý. Đây là tra cứu catalog chỉ đọc; đọc
         tên hiển thị, sức chứa và hành lý từ kết quả, không tự bổ sung thông tin
         ngoài catalog.

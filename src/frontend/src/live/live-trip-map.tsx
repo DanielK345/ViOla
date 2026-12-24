@@ -39,7 +39,7 @@ export function LiveTripMap({
       >
         <div className="absolute inset-0 grid place-items-center bg-white/75 p-4 text-center">
           <p className="text-[0.92rem] font-medium text-[#456669]">
-            Bản đồ sẽ hiển thị khi AloSM xác nhận được điểm đón.
+            Bản đồ sẽ hiển thị khi ViOla xác nhận được điểm đón.
           </p>
         </div>
       </div>

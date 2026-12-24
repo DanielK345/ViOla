@@ -116,7 +116,7 @@ def _console_message(event_name: str, payload: dict[str, Any]) -> str:
         elif argument_keys := payload.get("argument_keys"):
             argument_names = ",".join(str(key) for key in argument_keys)
             parts.append(f"args={argument_names}")
-        if duration_ms := payload.get("duration_ms"):
+        if (duration_ms := payload.get("duration_ms")) is not None:
             parts.append(f"duration_ms={duration_ms}")
         if result := payload.get("result"):
             parts.append(f"result={result!r}")

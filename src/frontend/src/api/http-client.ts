@@ -47,7 +47,7 @@ function authUserFromApi(payload: Record<string, unknown>): AuthUser {
   return {
     id: String(payload.user_id ?? ''),
     role: roleFromApi(payload.role),
-    displayName: String(payload.full_name ?? payload.phone ?? 'AloSM user'),
+    displayName: String(payload.full_name ?? payload.phone ?? 'ViOla user'),
     phone: typeof payload.phone === 'string' ? payload.phone : undefined,
     token,
     sessionId: activeSessionId ?? undefined,
@@ -298,7 +298,7 @@ export function createHttpApiClient({ baseUrl, getToken }: HttpOptions): ApiClie
       const requestBase = root ? apiRoot(normalizedBase) : apiBaseUrl
       response = await fetch(`${requestBase}${path}`, { ...rest, headers })
     } catch (cause) {
-      throw new ApiError('UNAVAILABLE', 'Không kết nối được máy chủ AloSM.')
+      throw new ApiError('UNAVAILABLE', 'Không kết nối được máy chủ ViOla.')
     }
 
     if (!response.ok) {

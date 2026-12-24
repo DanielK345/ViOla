@@ -125,7 +125,7 @@ class DurableEngineGateway:
             },
         )
         if place.serviceable is False:
-            raise EngineError(ErrorCode.INVALID_INPUT, "Địa chỉ này nằm ngoài khu vực phục vụ của AloSM.")
+            raise EngineError(ErrorCode.INVALID_INPUT, "Địa chỉ này nằm ngoài khu vực phục vụ của ViOla.")
         return place
 
     async def on_quote(self, payload: QuoteFareInput, fare: FareQuote, route: RouteMeasurement) -> None:
@@ -180,7 +180,7 @@ class DurableEngineGateway:
                     "vehicle_type": issued.vehicle_id,
                     "pickup": pickup.model_dump(mode="json"),
                     "destination": destination.model_dump(mode="json"),
-                    # AloSM's nullable schedule means NOW for old/immediate
+                    # ViOla's nullable schedule means NOW for old/immediate
                     # bookings. Persist only explicit future pickup times.
                     "schedule": (
                         payload.schedule.model_dump(mode="json", by_alias=True)

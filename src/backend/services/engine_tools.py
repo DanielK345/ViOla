@@ -1,11 +1,11 @@
-"""Adapter from the conversation engine's tool contract to AloSM's map and pricing services.
+"""Adapter from the conversation engine's tool contract to ViOla's map and pricing services.
 
 The engine (``src/core/engine``) only talks to ``ConversationTools``. This class answers
 the three read-only tools with real coordinates:
 
 * ``search_address`` — gazetteer alias first (what the customer *meant*), then the
   configured geocoder chain (where it *is*);
-* ``list_vehicles`` — the AloSM catalog, labelled so the engine's vehicle detection works;
+* ``list_vehicles`` — the ViOla catalog, labelled so the engine's vehicle detection works;
 * ``quote_fare`` — measured route distance from the routing chain, priced by the
   catalog. There is no demo estimate here: if no router can measure the trip, the
   tool fails and the engine says so instead of quoting a number nobody measured.
@@ -96,7 +96,7 @@ class RouteMeasurement(NamedTuple):
 
 
 class EngineTools:
-    """``ConversationTools`` over AloSM's geocoding, routing and pricing."""
+    """``ConversationTools`` over ViOla's geocoding, routing and pricing."""
 
     def __init__(
         self,

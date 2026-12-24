@@ -34,7 +34,7 @@ _REPEATED_SHORT_ORDINAL = re.compile(
 )
 _TRACKING_FIVE_MINUTES_ASR = re.compile(r"^(?:so\s+)?(?:nam|5)(?:\s+(?:phuc|phut))?$")
 
-REWRITE_INSTRUCTIONS = """Bạn sửa transcript ASR tiếng Việt cho tổng đài đặt xe AloSM.
+REWRITE_INSTRUCTIONS = """Bạn sửa transcript ASR tiếng Việt cho tổng đài đặt xe ViOla.
 
 Thực hiện nội bộ theo đúng thứ tự:
 1. Suy luận intent của câu hiện tại từ tối đa ba cặp assistant-user gần nhất và BookingDraft.

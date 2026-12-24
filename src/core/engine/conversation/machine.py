@@ -247,7 +247,7 @@ class ConversationMachine(
                 # call still answers a request to cancel or to hang up.
                 #
                 # A handed-off call keeps blocking everything: an operator owns
-                # the conversation, and AloSM must not talk over them.
+                # the conversation, and ViOla must not talk over them.
                 if self._handed_off:
                     # The one thing a customer can still do on their own is
                     # leave the queue, and only while nobody has picked up.
@@ -361,7 +361,7 @@ class ConversationMachine(
                 return True
 
             # "Bạn là ai" / "làm được gì" is the one question outside booking
-            # and fare that AloSM should answer rather than refuse — the scope
+            # and fare that ViOla should answer rather than refuse — the scope
             # guard would otherwise say "tôi chỉ hỗ trợ đặt xe", which is both
             # a refusal and, awkwardly, the answer.
             #

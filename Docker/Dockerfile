@@ -33,11 +33,11 @@ COPY --chown=app:app . .
 
 # Chính sách, bảng giá, gazetteer được nướng sẵn vào /app/config để vẫn dùng được
 # khi /app/data bị mount volume đè lên (xem policy_service.py).
-RUN mkdir -p /app/data /app/config \
+RUN mkdir -p /app/data /app/config /app/logs \
     && for d in policies pricing safety gazetteer; do \
          if [ -d "/app/data/$d" ]; then cp -r "/app/data/$d" /app/config/; fi; \
        done \
-    && chown -R app:app /app/data /app/config
+    && chown -R app:app /app/data /app/config /app/logs
 
 USER app
 

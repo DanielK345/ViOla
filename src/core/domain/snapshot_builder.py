@@ -39,7 +39,7 @@ def place_view(candidate: PlaceCandidate) -> PlaceView:
 
 
 def vehicle_slot(selected: VehicleType | None, query: str | None = None) -> VehicleSlot:
-    """The fixed AloSM catalog, with the customer's current choice."""
+    """The fixed ViOla catalog, with the customer's current choice."""
 
     return VehicleSlot(
         query=query,

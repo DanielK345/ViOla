@@ -47,7 +47,7 @@ def issue_connection_details(
             settings.livekit_api_secret.get_secret_value(),
         )
         .with_identity(participant_identity)
-        .with_name("Khách hàng AloSM")
+        .with_name("Khách hàng ViOla")
         .with_metadata(metadata)
         .with_grants(
             api.VideoGrants(
@@ -102,7 +102,7 @@ def issue_operator_connection_details(
             settings.livekit_api_secret.get_secret_value(),
         )
         .with_identity(f"operator-{hashlib.sha256(operator_id.encode()).hexdigest()[:20]}")
-        .with_name("Tổng đài viên AloSM")
+        .with_name("Tổng đài viên ViOla")
         .with_metadata(metadata)
         .with_grants(
             api.VideoGrants(
