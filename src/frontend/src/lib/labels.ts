@@ -76,7 +76,7 @@ export const CALL_OUTCOME_LABEL: Record<CallOutcome, string> = {
 }
 
 export const TRANSCRIPT_ROLE_LABEL: Record<string, string> = {
-  agent: 'AloSM',
+  agent: 'ViOla',
   customer: 'Khách',
   operator: 'Tổng đài viên',
   system: 'Hệ thống',

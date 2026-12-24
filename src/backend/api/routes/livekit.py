@@ -45,7 +45,7 @@ async def create_livekit_token(
     if not app_session_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Chưa có phiên hội thoại AloSM đang hoạt động",
+            detail="Chưa có phiên hội thoại ViOla đang hoạt động",
         )
     try:
         app_session = await SessionService().get_session_durable(app_session_id)
@@ -73,7 +73,7 @@ async def create_livekit_token(
     if any(forbidden_values):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="LiveKit room và participant được máy chủ AloSM quản lý",
+            detail="LiveKit room và participant được máy chủ ViOla quản lý",
         )
     if request.agent_name and request.agent_name != token_service.agent_name:
         raise HTTPException(
@@ -85,14 +85,14 @@ async def create_livekit_token(
     if set(attributes) != {"alosm.call_id"}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Thiếu định danh cuộc gọi AloSM",
+            detail="Thiếu định danh cuộc gọi ViOla",
         )
     try:
         call_instance_id = str(UUID(attributes["alosm.call_id"]))
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Định danh cuộc gọi AloSM không hợp lệ",
+            detail="Định danh cuộc gọi ViOla không hợp lệ",
         ) from exc
 
     try:

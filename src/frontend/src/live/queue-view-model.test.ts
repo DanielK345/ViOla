@@ -47,7 +47,7 @@ function entry(overrides: Partial<QueueEntry> = {}): QueueEntry {
       destination: { ...EMPTY_SLOT, selected: CANDIDATE, confirmed: true },
       summary: 'Khách muốn gặp tổng đài viên.',
       transcript: [
-        { id: 't1', role: 'agent', text: 'AloSM nghe ạ', at: 1, final: true },
+        { id: 't1', role: 'agent', text: 'ViOla nghe ạ', at: 1, final: true },
         { id: 't2', role: 'customer', text: 'cho tôi gặp người thật', at: 2, final: true },
       ],
       transcriptCursor: 2,
@@ -88,7 +88,7 @@ describe('dispatchCallFrom', () => {
     const call = dispatchCallFrom(entry(), 1_000_000)
     expect(call.transferReason).toBe('Khách yêu cầu gặp người thật')
     expect(call.transcript).toEqual([
-      'AloSM: AloSM nghe ạ',
+      'ViOla: ViOla nghe ạ',
       'Khách: cho tôi gặp người thật',
     ])
   })
@@ -424,10 +424,10 @@ describe('a closed call on the history board', () => {
     expect(call.resolutionNote).toBe('Khách gọi nhầm')
   })
 
-  it('says AloSM when no human ever held the row', () => {
+  it('says ViOla when no human ever held the row', () => {
     const call = dispatchCallFrom(entry({ status: 'ABANDONED', resolvedAt: 1_200_000 }), 2_000_000)
 
-    expect(call.handledBy).toBe('AloSM')
+    expect(call.handledBy).toBe('ViOla')
     expect(call.resolutionLabel).toBeUndefined()
   })
 

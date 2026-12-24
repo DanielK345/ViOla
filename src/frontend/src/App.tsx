@@ -17,7 +17,7 @@ import { OperatorConsole } from './live/operator-console'
 import { soundFx } from './utils/speech'
 
 /**
- * AloSM v2 — the gg-studio prototype, driven by the real gateway.
+ * ViOla v2 — the gg-studio prototype, driven by the real gateway.
  *
  * The prototype's three role tabs are gone. They were a demo device: one click
  * became another persona, which is exactly what a client must not be able to

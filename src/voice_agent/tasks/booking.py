@@ -1,4 +1,4 @@
-"""LiveKit ``AgentTask`` implementing AloSM's native booking happy path."""
+"""LiveKit ``AgentTask`` implementing ViOla's native booking happy path."""
 
 from __future__ import annotations
 
@@ -161,7 +161,7 @@ class BookingTask(
     BookingCommitToolsMixin,
     AgentTask[BookingOutcome],
 ):
-    """Collect and validate one booking while preserving the single AloSM persona."""
+    """Collect and validate one booking while preserving the single ViOla persona."""
 
     def __init__(
         self,
@@ -196,7 +196,7 @@ class BookingTask(
         super().__init__(
             chat_ctx=chat_ctx,
             instructions=(
-                "Bạn vẫn là tổng đài viên AloSM, đang thực hiện đúng một yêu cầu đặt xe. "
+                "Bạn vẫn là tổng đài viên ViOla, đang thực hiện đúng một yêu cầu đặt xe. "
                 "Nói tiếng Việt tự nhiên, ngắn gọn và mỗi lượt chỉ hỏi một thông tin. "
                 "Đây là nội dung đọc thành tiếng: gọi khách là bạn hoặc quý khách; không dùng dấu "
                 "gạch chéo, chữ viết tắt, mã enum hoặc ký hiệu tiền tệ trong câu trả lời. "

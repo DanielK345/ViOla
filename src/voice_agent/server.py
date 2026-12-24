@@ -1,4 +1,4 @@
-"""LiveKit AgentServer worker for the AloSM voice runtime."""
+"""LiveKit AgentServer worker for the ViOla voice runtime."""
 
 from __future__ import annotations
 

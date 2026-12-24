@@ -257,7 +257,7 @@ def test_new_call_greeting_uses_native_say_without_llm() -> None:
 
     assert session.said == [
         (
-            "Chào bạn, tôi là tổng đài viên AloSM. Bạn vui lòng cho biết yêu cầu đặt xe của mình nhé?",
+            "Chào bạn, tôi là tổng đài viên ViOla. Bạn vui lòng cho biết yêu cầu đặt xe của mình nhé?",
             True,
         )
     ]

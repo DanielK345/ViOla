@@ -333,7 +333,7 @@ export function CustomerConsole({
     <>
       <main className="relative z-10 flex w-full max-w-[1520px] flex-1 min-h-0 flex-col items-center gap-3 overflow-x-auto px-4 pt-4 pb-[74px]">
         {isOfflineMode && (
-          <Alert tone="warn" title="Cuộc gọi cần máy chủ AloSM">
+          <Alert tone="warn" title="Cuộc gọi cần máy chủ ViOla">
             Toàn bộ hội thoại do máy chủ quyết định; trình duyệt chỉ hiển thị. Chế độ ngoại tuyến
             (<code>VITE_API_MODE=fake</code>) không chạy được màn này — khởi động gateway rồi đặt{' '}
             <code>VITE_API_MODE=http</code>.
@@ -358,13 +358,13 @@ export function CustomerConsole({
               </button>
             }
           >
-            Bật âm thanh để nghe AloSM và tổng đài viên.
+            Bật âm thanh để nghe ViOla và tổng đài viên.
           </Alert>
         )}
         {call.serviceError && (
           <Alert
             tone="warn"
-            title="Một dịch vụ của AloSM đang trục trặc"
+            title="Một dịch vụ của ViOla đang trục trặc"
             action={
               <button
                 type="button"
@@ -375,7 +375,7 @@ export function CustomerConsole({
               </button>
             }
           >
-            {call.serviceError} Anh/chị vẫn gọi tiếp được — AloSM sẽ chuyển tổng đài viên nếu
+            {call.serviceError} Anh/chị vẫn gọi tiếp được — ViOla sẽ chuyển tổng đài viên nếu
             cần.
           </Alert>
         )}

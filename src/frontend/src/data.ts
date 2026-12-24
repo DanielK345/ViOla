@@ -14,7 +14,7 @@ export const INITIAL_DRIVER: DriverInfo = {
   tripCount: 2480,
   carModel: 'VinFast VF e34 (Xanh)',
   licensePlate: '29A - 888.68',
-  color: 'Xanh Ngọc AloSM',
+  color: 'Xanh Ngọc ViOla',
   phone: '0912 888 668',
   avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
   etaMinutes: 7,

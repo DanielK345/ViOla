@@ -78,14 +78,14 @@ async def lifespan(app: FastAPI):
         print("Shutting down...")
 
 
+settings = get_settings()
 app = FastAPI(
-    title="AI20K Agent",
-    description="AI Agent built with LangGraph",
+    title=settings.app_name,
+    description="Trợ lý đặt xe bằng giọng nói",
     version="1.0.0",
     lifespan=lifespan,
 )
 
-settings = get_settings()
 app.add_middleware(TracingMiddleware)
 app.add_middleware(
     CORSMiddleware,

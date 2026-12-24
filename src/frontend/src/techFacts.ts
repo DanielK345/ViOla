@@ -1,5 +1,5 @@
 /**
- * Sự thật kỹ thuật của AloSM, trích từ code thật trong `src` và
+ * Sự thật kỹ thuật của ViOla, trích từ code thật trong `src` và
  * `.env.example` — không phải số minh hoạ.
  *
  * Mỗi mục mang một `src` là đường dẫn:dòng để đối chiếu. Màn Kỹ thuật của
@@ -40,26 +40,26 @@ export const LATENCY_SPANS: LatencySpan[] = [
     name: 'turn.silence',
     what: 'Từ lúc khách ngừng nói tới lúc endpointing chốt lượt',
     reach: 'live',
-    src: 'alosm_api/ws/gateway.py',
+    src: 'src/voice_agent/observability/observer.py',
   },
   {
     name: 'turn.commit',
     what: 'Từ lúc chốt lượt tới lúc máy trạng thái nhận lệnh',
     reach: 'live',
-    src: 'alosm_api/ws/gateway.py',
+    src: 'src/voice_agent/observability/observer.py',
   },
   {
     name: 'tts.first_byte',
     what: 'Từ lúc yêu cầu tổng hợp tới byte âm thanh đầu tiên',
     reach: 'live',
-    src: 'alosm_api/ws/gateway.py',
+    src: 'src/voice_agent/observability/observer.py',
   },
   {
     name: 'turn.speech_to_audio',
     what: 'Từ lời khách tới âm thanh trả lời — chỉ có khi server phát audio',
     reach: 'inert',
     why: 'TTS_STREAM_AUDIO=false: client tự đọc transcript bằng giọng trình duyệt nên không có frame audio nào để đo. Span vắng mặt, không phải 0 ms.',
-    src: '.env.example:23 · alosm_api/metrics.py',
+    src: 'src/voice_agent/observability/observer.py',
   },
 ];
 
@@ -69,7 +69,7 @@ export const LATENCY_SPANS: LatencySpan[] = [
  */
 export const LATENCY_TARGET = {
   value: '≤ 2,5 giây ở p95',
-  what: 'Sau khi khách nói xong → AloSM bắt đầu nói',
+  what: 'Sau khi khách nói xong → ViOla bắt đầu nói',
   src: 'docs/specs/01-prd.md:84',
   /** Span đo đúng KPI này. Đang inert vì TTS_STREAM_AUDIO=false. */
   exactSpan: 'turn.speech_to_audio',
@@ -116,7 +116,7 @@ export interface CallOutcomeFact {
 export const CALL_OUTCOMES: CallOutcomeFact[] = [
   {
     name: 'AI_COMPLETED',
-    vi: 'AloSM làm trọn',
+    vi: 'ViOla làm trọn',
     what: 'Đặt xe xong mà không cần người thật can thiệp',
     tone: 'ok',
   },
@@ -157,7 +157,7 @@ export const HANDOFF_REASONS: HandoffReasonFact[] = [
     vi: 'Khách chủ động xin gặp người thật',
     callSites: 1,
     reach: 'live',
-    src: 'alosm_conversation/machine.py:477',
+    src: 'src/core/engine/conversation/machine.py',
   },
   {
     name: 'ADDRESS_DISAMBIGUATION_EXHAUSTED',
@@ -226,7 +226,7 @@ export interface ProviderSlot extends ReachNote {
   note: string;
 }
 
-/** `alosm_providers/registry.py:build_providers` — danh sách hợp lệ lấy từ chính các câu lệnh kiểm tra. */
+/** `src/voice_agent/speech/providers.py:build_providers` — danh sách hợp lệ lấy từ chính các câu lệnh kiểm tra. */
 export const PROVIDER_SLOTS: ProviderSlot[] = [
   {
     slot: 'STT',
@@ -299,7 +299,7 @@ export interface ThresholdFact extends ReachNote {
   note: string;
 }
 
-/** Giá trị lấy từ `Settings` trong `alosm_api/config.py`; tên biến lấy từ `.env.example`. */
+/** Giá trị lấy từ `Settings` trong `src/backend/config.py`; tên biến lấy từ `.env.example`. */
 export const THRESHOLDS: ThresholdFact[] = [
   {
     env: 'ENDPOINTING_SILENCE_SECONDS', value: '0.6', bound: '> 0', group: 'Chốt lượt nói',
@@ -316,7 +316,7 @@ export const THRESHOLDS: ThresholdFact[] = [
   },
   {
     env: 'BARGE_IN_MIN_CHARACTERS', value: '2', bound: '≥ 1', group: 'Cắt lời',
-    note: 'AloSM dừng ngay ở giả thuyết đầu tiên chứ không chờ transcript chốt, nên cần độ dài tối thiểu để ho hay tiếng tivi không cắt lời.',
+    note: 'ViOla dừng ngay ở giả thuyết đầu tiên chứ không chờ transcript chốt, nên cần độ dài tối thiểu để ho hay tiếng tivi không cắt lời.',
     reach: 'live', src: 'config.py:69',
   },
   {

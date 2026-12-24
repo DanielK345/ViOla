@@ -133,10 +133,10 @@ export const WebLayout: React.FC<WebLayoutProps> = ({
     >
       {/* Top Bar / Header */}
       <header className="flex-none h-[64px] flex items-center justify-between px-7 border-b border-[#e3f2f2] bg-white">
-        {/* Left: AloSM ● Đang gọi · 02:14 */}
+        {/* Left: ViOla ● Đang gọi · 02:14 */}
         <div className="flex items-center gap-3">
           <span className="font-extrabold text-xl tracking-tight text-[#08383a]">
-            AloSM
+            ViOla
           </span>
           <span className="flex items-center gap-2 text-sm font-semibold text-[#08383a]">
             <span className="w-2.5 h-2.5 rounded-full bg-[#e2564c] animate-pulse inline-block" />
@@ -195,7 +195,7 @@ export const WebLayout: React.FC<WebLayoutProps> = ({
             {/* Glowing Turquoise Voice Orb */}
             <VoiceOrb orbState={voice.orbState} />
 
-            {/* AloSM Spoken Text in Chat Bubble Style */}
+            {/* ViOla Spoken Text in Chat Bubble Style */}
             <div className="mt-2 text-center bg-[#f2fbfb] border border-[#a8ecec] rounded-2xl p-3.5 shadow-2xs">
               <p
                 className="text-[1.12rem] font-bold leading-snug tracking-tight text-[#08383a]"
@@ -364,7 +364,7 @@ export const WebLayout: React.FC<WebLayoutProps> = ({
                 mic is muted.
 
                 The button keeps one appearance; only the glyph moves. Green
-                mic while AloSM is listening, red struck mic while it is not.
+                mic while ViOla is listening, red struck mic while it is not.
 
                 That is why the chip is light and not the dark fill it used to
                 be: red on `--stage` measures 2.29, under the 3:1 that WCAG
@@ -603,7 +603,7 @@ export const WebLayout: React.FC<WebLayoutProps> = ({
       {/* Footer bar */}
       <footer className="flex-none h-[44px] px-7 border-t border-[#d3e9e9] bg-white flex items-center justify-between text-xs text-[#456669]">
         <div className="flex items-center gap-4">
-          <span className="text-[#08383a] font-bold">AloSM Voice Cab</span>
+          <span className="text-[#08383a] font-bold">ViOla Voice Cab</span>
           <span>Bảo mật dữ liệu hành trình</span>
           <span>Tổng đài 24/7: 1900 6868</span>
         </div>

@@ -153,7 +153,7 @@ export function shiftBreakdown(shift: LiveTally): string {
  * for a stored account; the roster card knows an id and a staff id instead.
  * `operatorTagOf` is the bridge the log table already uses for the same join.
  *
- * Calls AloSM finished alone carry no handler and are counted for nobody.
+ * Calls ViOla finished alone carry no handler and are counted for nobody.
  */
 export function tallyHandled(logs: CallLogRecord[]): Map<string, number> {
   const counts = new Map<string, number>()

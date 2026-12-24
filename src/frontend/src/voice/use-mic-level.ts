@@ -24,7 +24,7 @@ interface UseMicLevelResult {
  * Real microphone level meter.
  *
  * Audio is converted immediately to signed 16-bit, 16 kHz mono PCM for the
- * authenticated AloSM socket. No audio buffer is retained or logged (raw audio
+ * authenticated ViOla socket. No audio buffer is retained or logged (raw audio
  * is PII, AGENTS.md). The level also drives the visualizer and barge-in.
  */
 export function useMicLevel(

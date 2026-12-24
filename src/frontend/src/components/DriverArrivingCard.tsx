@@ -182,7 +182,7 @@ export const DriverArrivingCard: React.FC<DriverArrivingCardProps> = ({
             <h4 className="font-extrabold text-[#08383a] text-[17px]">Đang gọi {driver.name}</h4>
             <p className="text-[13px] text-[#186a6a] mt-1 font-mono font-bold">{driver.phone}</p>
             <p className="text-[12px] text-[#456669] mt-2 leading-relaxed">
-              AloSM mã hoá số điện thoại của cả hai bên qua tổng đài ảo.
+              ViOla mã hoá số điện thoại của cả hai bên qua tổng đài ảo.
             </p>
             <button
               type="button"

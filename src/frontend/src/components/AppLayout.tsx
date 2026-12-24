@@ -151,11 +151,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* Top Header & Status Area (Matching Clean Minimal Design) */}
         <div className="pt-13 px-4 pb-3 bg-white border-b border-[#e3f2f2] z-20 flex flex-col gap-2.5 shadow-2xs">
-          {/* Top Line: AloSM ● Đang gọi · 02:14  |  Chờ xác nhận điểm đến */}
+          {/* Top Line: ViOla ● Đang gọi · 02:14  |  Chờ xác nhận điểm đến */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-base tracking-tight text-[#08383a]">
-                AloSM
+                ViOla
               </span>
               <span className="flex items-center gap-1.5 text-xs font-semibold text-[#08383a]/90">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#e2564c] animate-pulse inline-block" />

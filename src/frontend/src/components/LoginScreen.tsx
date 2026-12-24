@@ -429,7 +429,7 @@ const StaffLogin: React.FC<{
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            hint={isOfflineMode ? 'Chế độ mô phỏng: mật khẩu alosm-demo.' : undefined}
+            hint={isOfflineMode ? 'Chế độ mô phỏng: mật khẩu viola-demo.' : undefined}
           />
           <SubmitBtn type="submit" disabled={pending || employeeId.trim().length === 0 || !password}>
             {pending ? 'Đang đăng nhập…' : 'Đăng nhập'}

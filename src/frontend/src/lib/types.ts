@@ -172,7 +172,7 @@ export interface CallSnapshot {
   scheduleAttempts: number
   handoffReason: HandoffReason | null
   /**
-   * AloSM has *suggested* an operator and is waiting for the answer — the
+   * ViOla has *suggested* an operator and is waiting for the answer — the
    * «Chuyển / Thử lại» pair. Nothing is queued yet; that only happens on yes.
    * Absent or `null` the rest of the time.
    */
@@ -353,7 +353,7 @@ export interface CallLogRecord {
   resolutionNote?: string | null
   /**
    * Who closed the call — the operator's display name, or null when the agent
-   * finished it alone. The console renders null as «AloSM» and a name as the
+   * finished it alone. The console renders null as «ViOla» and a name as the
    * seat tag; see `operatorTagOf`.
    */
   handledBy?: string | null
@@ -398,7 +398,7 @@ export interface OperatorPresence {
  * `GET /auth/demo-accounts`. What to type to get in, on a test deployment.
  *
  * Comes from the gateway, never from this bundle. The operator password used
- * to be the literal `alosm-demo` in the sign-in panel, which was simply wrong
+ * to be the literal `viola-demo` in the sign-in panel, which was simply wrong
  * on any deployment that changed `DEMO_OPERATOR_PASSWORD` — and a hint that is
  * wrong is worse than no hint.
  *

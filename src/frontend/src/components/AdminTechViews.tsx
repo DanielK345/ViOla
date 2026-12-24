@@ -116,7 +116,7 @@ export const TechSystemOverview: React.FC<{ latency: Record<string, SpanLatency>
       icon={<Server size={20} />}
       title="Độ trễ theo span"
       sub="Bốn span mà LatencyRecorder thật sự ghi. Không có span nào khác được đo."
-      right={<Src>alosm_api/metrics.py</Src>}
+      right={<Src>src/voice_agent/observability/observer.py</Src>}
     />
 
     {/* Mục tiêu PRD đứng trên bốn ô span: nó là thứ quyết định bốn số kia
@@ -404,7 +404,7 @@ export const TechProviders: React.FC = () => (
       icon={<Building size={20} />}
       title="Sáu hạng mục cần nhà cung cấp"
       sub="Chỉ liệt kê nhà cung cấp thật — bản mô phỏng dùng cho kiểm thử không phải lựa chọn vận hành. «Chưa bật» nghĩa là adapter đã viết xong nhưng .env chưa trỏ vào."
-      right={<Src>alosm_providers/registry.py</Src>}
+      right={<Src>src/voice_agent/speech/providers.py</Src>}
     />
 
     <div className="rounded-2xl border border-[#d3e9e9] bg-white overflow-hidden">
@@ -485,7 +485,7 @@ export const TechThresholds: React.FC = () => (
       icon={<Sliders size={20} />}
       title={`Ngưỡng · ${THRESHOLDS.length} biến môi trường`}
       sub="Giá trị mặc định lấy từ lớp Settings. Cột ràng buộc là điều kiện Pydantic thật, sai là sập lúc khởi động."
-      right={<Src>alosm_api/config.py · .env.example</Src>}
+      right={<Src>src/backend/config.py · .env.example</Src>}
     />
 
     <div className="grid grid-cols-2 gap-3">

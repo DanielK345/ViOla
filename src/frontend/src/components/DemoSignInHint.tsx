@@ -18,7 +18,7 @@ import type { DemoAccounts } from '@/lib/types'
  *
  * Only ever shown on a demo gateway, and every value on it now comes **from
  * that gateway** (`GET /auth/demo-accounts`) rather than from this file. The
- * operator password used to be the literal `alosm-demo` written here, which
+ * operator password used to be the literal `viola-demo` written here, which
  * was wrong on any deployment that changed `DEMO_OPERATOR_PASSWORD` — and a
  * hint that is wrong is worse than the gap it fills, because someone types it,
  * fails, and concludes the console is broken.

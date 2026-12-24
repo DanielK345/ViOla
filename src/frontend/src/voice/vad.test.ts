@@ -42,7 +42,7 @@ describe('speech-start detector', () => {
 
   describe('defaults', () => {
     /**
-     * Reported from a live call: AloSM printed two lines and spoke neither.
+     * Reported from a live call: ViOla printed two lines and spoke neither.
      * Her own voice came back through the laptop speakers, and at the old
      * 0.025 / 40 ms setting that was a barge-in — so the whole reply was
      * cancelled before the customer heard any of it.

@@ -36,7 +36,7 @@ export const StageShell: React.FC<StageShellProps> = ({ children, role, identity
           <div className="w-6 h-6 rounded-[7px] bg-[#40c0c0] grid place-items-center text-[#06282a]">
             <Mic size={14} />
           </div>
-          <span className="text-sm font-extrabold tracking-tight text-[#08383a]">AloSM</span>
+          <span className="text-sm font-extrabold tracking-tight text-[#08383a]">ViOla</span>
           <span className="text-[12px] font-medium text-[#456669] hidden sm:inline">
             Đặt xe bằng giọng nói
           </span>

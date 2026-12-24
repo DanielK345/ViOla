@@ -44,7 +44,7 @@ async def agent_status():
     llm_ready = settings.agent_llm_enabled and bool(settings.llm_api_key_for(settings.agent_llm_base_url))
     return {
         "status": "ready",
-        "agent": "AloSM conversation engine",
+        "agent": "ViOla conversation engine",
         "llm_enabled": settings.agent_llm_enabled,
         "llm_provider": settings.agent_llm_provider,
         "llm_model": settings.agent_llm_model,

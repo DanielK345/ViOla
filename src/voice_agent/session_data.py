@@ -1,4 +1,4 @@
-"""Typed per-call business state for the LiveKit-native AloSM agent."""
+"""Typed per-call business state for the LiveKit-native ViOla agent."""
 
 from __future__ import annotations
 

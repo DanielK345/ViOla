@@ -32,7 +32,7 @@ class EngineError(Exception):
         self.recoverable = recoverable
 
 
-class BookingNotAllowed(EngineError):  # noqa: N818 - public name kept for parity with AloSM
+class BookingNotAllowed(EngineError):  # noqa: N818 - public name kept for parity with ViOla
     """A ride was requested while a booking precondition was unmet.
 
     Product invariant (``AGENTS.md``): never book until both pickup and

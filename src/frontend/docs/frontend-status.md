@@ -1,4 +1,4 @@
-# AloSM Frontend — trạng thái hiện hành
+# ViOla Frontend — trạng thái hiện hành
 
 Cập nhật: **2026-08-16**. Trạng thái dùng taxonomy tại
 `docs/PROJECT_SOURCE_OF_TRUTH.md`; build pass không đồng nghĩa dữ liệu production.

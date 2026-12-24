@@ -38,7 +38,7 @@ class LiveKitVoiceSettings(BaseSettings):
     #   core   - the engine drives the call
     booking_core: Literal["legacy", "shadow", "core"] = "core"
 
-    # The speech stack matches the AloSM prototype: Blaze realtime STT and TTS with a Groq LLM.
+    # The speech stack matches the ViOla prototype: Blaze realtime STT and TTS with a Groq LLM.
     # `livekit` (Inference), `elevenlabs`, `google` and `openai` stay selectable. The two
     # `livekit_stt_*` fields below apply to those providers; Blaze has its own `blaze_*` fields.
     livekit_stt_model: str = "deepgram/nova-3"

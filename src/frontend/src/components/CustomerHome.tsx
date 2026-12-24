@@ -18,7 +18,7 @@ interface CustomerHomeProps {
  *
  * The call button is the only thing in the middle of the frame, and the copy
  * around it was cut to a heading and one line: everything else it used to say
- * («AloSM đọc lại địa chỉ…», «nghe không rõ sẽ chuyển tổng đài viên») is
+ * («ViOla đọc lại địa chỉ…», «nghe không rõ sẽ chuyển tổng đài viên») is
  * already on the landing screen the customer passed through to get here.
  * Repeating it turns reassurance into wallpaper.
  *
@@ -37,7 +37,7 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
       className="flex h-[856px] w-full max-w-[1280px] flex-col overflow-hidden rounded-[28px] border-2 border-[#b9dcdc] bg-[#f2fbfb] shadow-[0_24px_70px_rgba(8,56,58,0.16)] select-none"
     >
       <header className="flex h-[64px] flex-none items-center justify-between border-b border-[#e3f2f2] bg-white px-7">
-        <span className="text-xl font-extrabold tracking-tight text-[#08383a]">AloSM</span>
+        <span className="text-xl font-extrabold tracking-tight text-[#08383a]">ViOla</span>
         <span className="text-sm font-bold text-[#186a6a]">Sẵn sàng nhận cuộc gọi</span>
       </header>
 

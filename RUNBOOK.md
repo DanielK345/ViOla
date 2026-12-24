@@ -1,4 +1,4 @@
-# Chạy AloSM trên máy phát triển
+# Chạy ViOla trên máy phát triển
 
 Chạy các lệnh từ thư mục gốc repo. Dùng **một backend**, **tối đa một worker** và mở từng giao diện ở terminal riêng. Cả ba giao diện dùng chung API và database.
 

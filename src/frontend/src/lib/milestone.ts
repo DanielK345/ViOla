@@ -54,7 +54,7 @@ export function isMilestoneDone(snapshot: CallSnapshot, index: Milestone): boole
 export const MILESTONE_HEADING: Record<Milestone, { title: string; hint: string }> = {
   0: {
     title: 'Xác định điểm đón và điểm đến',
-    hint: 'Xác nhận bằng giọng nói, hoặc bấm sửa nếu AloSM nghe chưa đúng',
+    hint: 'Xác nhận bằng giọng nói, hoặc bấm sửa nếu ViOla nghe chưa đúng',
   },
   1: {
     title: 'Chọn loại xe',
